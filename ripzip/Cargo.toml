@@ -1,0 +1,25 @@
+[package]
+name = "ripzip"
+version = "0.1.0"
+edition = "2024"
+description = "The fastest zip/unzip library in Rust"
+license = "MIT"
+
+[dependencies]
+flate2 = { version = "1", features = ["zlib-rs"] }
+rayon = "1"
+crc32fast = "1"
+walkdir = "2"
+tempfile = "3"
+thiserror = "2"
+memmap2 = "0.9"
+byteorder = "1"
+
+[dev-dependencies]
+zip = "2"
+rand = "0.8"
+walkdir = "2"
+
+[[bench]]
+name = "compare"
+harness = false

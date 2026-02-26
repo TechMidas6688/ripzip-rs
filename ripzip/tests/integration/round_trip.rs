@@ -1,0 +1,172 @@
+use std::fs;
+use std::path::Path;
+
+use ripzip::{NoProgress, compress_directory, extract_to_directory};
+
+fn assert_dirs_equal(a: &Path, b: &Path) {
+    let mut a_files: Vec<_> = walkdir::WalkDir::new(a)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file())
+        .map(|e| {
+            let rel = e.path().strip_prefix(a).unwrap().to_path_buf();
+            let contents = fs::read(e.path()).unwrap();
+            (rel, contents)
+        })
+        .collect();
+
+    let mut b_files: Vec<_> = walkdir::WalkDir::new(b)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file())
+        .map(|e| {
+            let rel = e.path().strip_prefix(b).unwrap().to_path_buf();
+            let contents = fs::read(e.path()).unwrap();
+            (rel, contents)
+        })
+        .collect();
+
+    a_files.sort_by(|x, y| x.0.cmp(&y.0));
+    b_files.sort_by(|x, y| x.0.cmp(&y.0));
+
+    assert_eq!(
+        a_files.len(),
+        b_files.len(),
+        "different number of files: {} vs {}",
+        a_files.len(),
+        b_files.len()
+    );
+
+    for (a_entry, b_entry) in a_files.iter().zip(b_files.iter()) {
+        assert_eq!(
+            a_entry.0, b_entry.0,
+            "filename mismatch: {:?} vs {:?}",
+            a_entry.0, b_entry.0
+        );
+        assert_eq!(
+            a_entry.1, b_entry.1,
+            "content mismatch for {:?}",
+            a_entry.0
+        );
+    }
+}
+
+#[test]
+fn test_round_trip_simple() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source");
+    fs::create_dir_all(source.join("subdir")).unwrap();
+    fs::write(source.join("hello.txt"), "Hello, World!").unwrap();
+    fs::write(source.join("subdir/nested.txt"), "Nested file content").unwrap();
+
+    let archive = tmp.path().join("test.zip");
+    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+
+    assert!(archive.exists());
+    assert!(archive.metadata().unwrap().len() > 0);
+
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+
+    assert_dirs_equal(&source, &extract_dir);
+}
+
+#[test]
+fn test_round_trip_multiple_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source");
+    fs::create_dir_all(&source).unwrap();
+
+    for i in 0..20 {
+        fs::write(source.join(format!("file_{i:03}.txt")), format!("Content of file {i}")).unwrap();
+    }
+
+    let archive = tmp.path().join("test.zip");
+    compress_directory(&source, &archive, 1, &NoProgress).unwrap();
+
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+
+    assert_dirs_equal(&source, &extract_dir);
+}
+
+#[test]
+fn test_round_trip_nested_directories() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source");
+
+    for depth in 0..5 {
+        let mut path = source.clone();
+        for d in 0..=depth {
+            path = path.join(format!("level_{d}"));
+        }
+        fs::create_dir_all(&path).unwrap();
+        fs::write(path.join("file.txt"), format!("At depth {depth}")).unwrap();
+    }
+
+    let archive = tmp.path().join("test.zip");
+    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+
+    assert_dirs_equal(&source, &extract_dir);
+}
+
+#[test]
+fn test_round_trip_compression_levels() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source");
+    fs::create_dir_all(&source).unwrap();
+
+    // Highly compressible data
+    let data = "A".repeat(10000);
+    fs::write(source.join("compressible.txt"), &data).unwrap();
+
+    for level in [1, 6, 9] {
+        let archive = tmp.path().join(format!("test_level_{level}.zip"));
+        compress_directory(&source, &archive, level, &NoProgress).unwrap();
+
+        let extract_dir = tmp.path().join(format!("extracted_{level}"));
+        extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+
+        assert_dirs_equal(&source, &extract_dir);
+    }
+}
+
+#[test]
+fn test_round_trip_preserves_content_exactly() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("source");
+    fs::create_dir_all(&source).unwrap();
+
+    let contents = vec![
+        ("empty.txt", vec![]),
+        ("one_byte.bin", vec![42]),
+        ("zeros.bin", vec![0; 1000]),
+        ("ones.bin", vec![0xFF; 1000]),
+        ("mixed.bin", (0..=255).collect()),
+    ];
+
+    for (name, data) in &contents {
+        fs::write(source.join(name), data).unwrap();
+    }
+
+    let archive = tmp.path().join("test.zip");
+    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+
+    for (name, expected) in &contents {
+        let actual = fs::read(extract_dir.join(name)).unwrap();
+        assert_eq!(
+            expected, &actual,
+            "content mismatch for {name}: expected {} bytes, got {} bytes",
+            expected.len(),
+            actual.len()
+        );
+    }
+}

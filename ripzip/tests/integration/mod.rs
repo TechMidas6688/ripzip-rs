@@ -1,0 +1,13 @@
+mod binary_files;
+mod crc_validation;
+mod deep_dirs;
+mod empty;
+mod errors;
+mod interop;
+mod large_files;
+mod parallel;
+mod path_traversal;
+mod progress;
+mod round_trip;
+mod single_file;
+mod unicode;
