@@ -23,10 +23,7 @@ struct EntryRecord {
 }
 
 /// Assemble pre-compressed entries into a valid ZIP file.
-pub fn write_zip(
-    entries: Vec<CompressedEntry>,
-    output_path: &Path,
-) -> Result<()> {
+pub fn write_zip(entries: Vec<CompressedEntry>, output_path: &Path) -> Result<()> {
     let parent = output_path.parent().unwrap_or(Path::new("."));
 
     // Write to a temp file first, then rename for atomicity

@@ -59,11 +59,7 @@ pub fn parse_archive(data: &[u8]) -> Result<ArchiveInfo> {
     {
         parse_zip64_eocd(data, eocd_offset)?
     } else {
-        (
-            num_entries_total as u64,
-            cd_size as u64,
-            cd_offset as u64,
-        )
+        (num_entries_total as u64, cd_size as u64, cd_offset as u64)
     };
 
     // Parse central directory entries
@@ -134,11 +130,7 @@ pub fn parse_archive_from_reader<R: Read + Seek>(reader: &mut R) -> Result<Archi
     {
         parse_zip64_eocd(&tail, eocd_rel)?
     } else {
-        (
-            num_entries_total as u64,
-            cd_size as u64,
-            cd_offset as u64,
-        )
+        (num_entries_total as u64, cd_size as u64, cd_offset as u64)
     };
 
     // Read and parse central directory

@@ -2,8 +2,8 @@ use byteorder::{LittleEndian, WriteBytesExt};
 use std::io::Write;
 
 use super::{
-    COMPRESSION_ZSTD, LOCAL_FILE_HEADER_SIGNATURE, VERSION_NEEDED_DEFLATE,
-    VERSION_NEEDED_ZIP64, VERSION_NEEDED_ZSTD, ZIP64_EXTRA_FIELD_TAG, zip64_overflow_u32,
+    zip64_overflow_u32, COMPRESSION_ZSTD, LOCAL_FILE_HEADER_SIGNATURE, VERSION_NEEDED_DEFLATE,
+    VERSION_NEEDED_ZIP64, VERSION_NEEDED_ZSTD, ZIP64_EXTRA_FIELD_TAG,
 };
 
 /// Represents a local file header in the ZIP archive.

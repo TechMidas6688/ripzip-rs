@@ -1,6 +1,6 @@
 use std::fs;
 
-use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
+use ripzip::{compress_directory, extract_to_directory, CompressionMethod, NoProgress};
 
 #[test]
 fn test_all_256_byte_values() {
@@ -12,7 +12,14 @@ fn test_all_256_byte_values() {
     fs::write(source.join("all_bytes.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -31,7 +38,14 @@ fn test_null_bytes() {
     fs::write(source.join("nulls.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -52,7 +66,14 @@ fn test_repeated_byte_patterns() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -80,7 +101,14 @@ fn test_random_binary_data() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -89,7 +117,8 @@ fn test_random_binary_data() {
         let original = fs::read(source.join(format!("random_{i}.bin"))).unwrap();
         let extracted = fs::read(extract_dir.join(format!("random_{i}.bin"))).unwrap();
         assert_eq!(
-            original, extracted,
+            original,
+            extracted,
             "mismatch for random_{i}.bin ({} bytes)",
             original.len()
         );
@@ -112,7 +141,14 @@ fn test_binary_with_zip_like_signatures() {
     fs::write(source.join("tricky.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();

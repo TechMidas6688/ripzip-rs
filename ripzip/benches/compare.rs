@@ -115,9 +115,7 @@ fn create_binary_corpus(dir: &Path) -> u64 {
     fs::create_dir_all(dir).unwrap();
     let mut total = 0u64;
     // Repeating 4KB pattern — compressible but not trivially so
-    let pattern: Vec<u8> = (0..4096u32)
-        .map(|i| ((i * 7 + 13) % 256) as u8)
-        .collect();
+    let pattern: Vec<u8> = (0..4096u32).map(|i| ((i * 7 + 13) % 256) as u8).collect();
     let blob: Vec<u8> = pattern.iter().cycle().take(50_000_000).copied().collect();
     for i in 0..100 {
         fs::write(dir.join(format!("blob_{i:03}.dat")), &blob).unwrap();
@@ -206,7 +204,14 @@ where
     eprint!("    Warmup...");
     let warmup_rip = tmp.path().join("warmup_rip.zip");
     let warmup_naive = tmp.path().join("warmup_naive.zip");
-    ripzip::compress_directory(&source, &warmup_rip, 1, ripzip::CompressionMethod::default(), &NoProgress).unwrap();
+    ripzip::compress_directory(
+        &source,
+        &warmup_rip,
+        1,
+        ripzip::CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
     naive_compress(&source, &warmup_naive);
     let _ = fs::remove_file(&warmup_rip);
     let _ = fs::remove_file(&warmup_naive);
@@ -222,7 +227,14 @@ where
     for iteration in 0..5 {
         let rip_out = tmp.path().join(format!("rip_{iteration}.zip"));
         let start = Instant::now();
-        ripzip::compress_directory(&source, &rip_out, 1, ripzip::CompressionMethod::default(), &NoProgress).unwrap();
+        ripzip::compress_directory(
+            &source,
+            &rip_out,
+            1,
+            ripzip::CompressionMethod::default(),
+            &NoProgress,
+        )
+        .unwrap();
         let elapsed = start.elapsed().as_millis();
         ripzip_compress_best = ripzip_compress_best.min(elapsed);
         ripzip_archive_bytes = fs::metadata(&rip_out).unwrap().len();
@@ -271,13 +283,27 @@ where
 
     // Warmup
     let warmup_zstd = tmp.path().join("warmup_zstd.zip");
-    ripzip::compress_directory(&source, &warmup_zstd, 1, ripzip::CompressionMethod::Zstd, &NoProgress).unwrap();
+    ripzip::compress_directory(
+        &source,
+        &warmup_zstd,
+        1,
+        ripzip::CompressionMethod::Zstd,
+        &NoProgress,
+    )
+    .unwrap();
     let _ = fs::remove_file(&warmup_zstd);
 
     for iteration in 0..5 {
         let zstd_out = tmp.path().join(format!("zstd_{iteration}.zip"));
         let start = Instant::now();
-        ripzip::compress_directory(&source, &zstd_out, 1, ripzip::CompressionMethod::Zstd, &NoProgress).unwrap();
+        ripzip::compress_directory(
+            &source,
+            &zstd_out,
+            1,
+            ripzip::CompressionMethod::Zstd,
+            &NoProgress,
+        )
+        .unwrap();
         let elapsed = start.elapsed().as_millis();
         ripzip_zstd_compress_best = ripzip_zstd_compress_best.min(elapsed);
         ripzip_zstd_archive_bytes = fs::metadata(&zstd_out).unwrap().len();
@@ -365,9 +391,7 @@ fn main() {
         run_scenario("50k small files (source tree)", |dir| {
             create_source_tree(dir)
         }),
-        run_scenario("500 x 10MB log files (5GB)", |dir| {
-            create_log_corpus(dir)
-        }),
+        run_scenario("500 x 10MB log files (5GB)", |dir| create_log_corpus(dir)),
         run_scenario("100 x 50MB binary blobs (5GB)", |dir| {
             create_binary_corpus(dir)
         }),
@@ -380,12 +404,8 @@ fn main() {
     println!();
     println!("### Compression");
     println!();
-    println!(
-        "| Scenario | Files | Data | ripzip | zip crate | Speedup |"
-    );
-    println!(
-        "|----------|------:|-----:|-------:|----------:|--------:|"
-    );
+    println!("| Scenario | Files | Data | ripzip | zip crate | Speedup |");
+    println!("|----------|------:|-----:|-------:|----------:|--------:|");
     for r in &results {
         println!(
             "| {} | {} | {} | {} ({}) | {} ({}) | **{}** |",
@@ -403,12 +423,8 @@ fn main() {
     println!();
     println!("### Extraction");
     println!();
-    println!(
-        "| Scenario | Files | Data | ripzip | zip crate | Speedup |"
-    );
-    println!(
-        "|----------|------:|-----:|-------:|----------:|--------:|"
-    );
+    println!("| Scenario | Files | Data | ripzip | zip crate | Speedup |");
+    println!("|----------|------:|-----:|-------:|----------:|--------:|");
     for r in &results {
         println!(
             "| {} | {} | {} | {} ({}) | {} ({}) | **{}** |",
@@ -452,12 +468,8 @@ fn main() {
     println!();
     println!("### Zstd vs Deflate extraction (ripzip, both parallel)");
     println!();
-    println!(
-        "| Scenario | Files | Data | Deflate extract | Zstd extract | Zstd speedup |"
-    );
-    println!(
-        "|----------|------:|-----:|----------------:|-------------:|-------------:|"
-    );
+    println!("| Scenario | Files | Data | Deflate extract | Zstd extract | Zstd speedup |");
+    println!("|----------|------:|-----:|----------------:|-------------:|-------------:|");
     for r in &results {
         println!(
             "| {} | {} | {} | {} ({}) | {} ({}) | **{}** |",

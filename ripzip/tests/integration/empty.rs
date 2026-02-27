@@ -1,6 +1,6 @@
 use std::fs;
 
-use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
+use ripzip::{compress_directory, extract_to_directory, CompressionMethod, NoProgress};
 
 #[test]
 fn test_empty_directory() {
@@ -9,7 +9,14 @@ fn test_empty_directory() {
     fs::create_dir_all(&source).unwrap();
 
     let archive = tmp.path().join("empty.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     assert!(archive.exists());
 
@@ -26,7 +33,14 @@ fn test_empty_file() {
     fs::write(source.join("empty.txt"), "").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -43,7 +57,14 @@ fn test_single_byte_file() {
     fs::write(source.join("one.bin"), &[42u8]).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -62,7 +83,14 @@ fn test_empty_subdirectories() {
     fs::write(source.join("a/file.txt"), "content").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -86,7 +114,14 @@ fn test_multiple_empty_files() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();

@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::Write;
 
-use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
+use ripzip::{compress_directory, extract_to_directory, CompressionMethod, NoProgress};
 
 /// Test that archives created by ripzip can be read by the `zip` crate.
 #[test]
@@ -13,7 +13,14 @@ fn test_ripzip_archive_readable_by_zip_crate() {
     fs::write(source.join("subdir/nested.txt"), "Nested content").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     // Read with the `zip` crate
     let file = fs::File::open(&archive).unwrap();
@@ -54,8 +61,8 @@ fn test_zip_crate_archive_readable_by_ripzip() {
         let file = fs::File::create(&archive).unwrap();
         let mut zip = zip::ZipWriter::new(file);
 
-        let options =
-            zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
 
         zip.start_file("greeting.txt", options).unwrap();
         zip.write_all(b"Hello from zip crate!").unwrap();
@@ -107,7 +114,14 @@ fn test_full_interop_round_trip() {
 
     // Step 3: Re-compress with ripzip
     let archive2 = tmp.path().join("step2.zip");
-    compress_directory(&extracted1, &archive2, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &extracted1,
+        &archive2,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     // Step 4: Read with zip crate
     let file = fs::File::open(&archive2).unwrap();
@@ -263,7 +277,8 @@ fn test_zstd_full_interop_round_trip() {
 
         for i in 0..5 {
             zip.start_file(format!("file_{i}.txt"), options).unwrap();
-            zip.write_all(format!("Zstd content {i}").as_bytes()).unwrap();
+            zip.write_all(format!("Zstd content {i}").as_bytes())
+                .unwrap();
         }
         zip.finish().unwrap();
     }
@@ -274,7 +289,14 @@ fn test_zstd_full_interop_round_trip() {
 
     // Step 3: Re-compress with ripzip using Zstd
     let archive2 = tmp.path().join("step2.zip");
-    compress_directory(&extracted1, &archive2, 3, CompressionMethod::Zstd, &NoProgress).unwrap();
+    compress_directory(
+        &extracted1,
+        &archive2,
+        3,
+        CompressionMethod::Zstd,
+        &NoProgress,
+    )
+    .unwrap();
 
     // Step 4: Read with zip crate
     let file = fs::File::open(&archive2).unwrap();

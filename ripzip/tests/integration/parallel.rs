@@ -1,6 +1,6 @@
 use std::fs;
 
-use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
+use ripzip::{compress_directory, extract_to_directory, CompressionMethod, NoProgress};
 
 #[test]
 fn test_deterministic_output() {
@@ -19,13 +19,30 @@ fn test_deterministic_output() {
     let archive1 = tmp.path().join("test1.zip");
     let archive2 = tmp.path().join("test2.zip");
 
-    compress_directory(&source, &archive1, 6, CompressionMethod::default(), &NoProgress).unwrap();
-    compress_directory(&source, &archive2, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive1,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
+    compress_directory(
+        &source,
+        &archive2,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let data1 = fs::read(&archive1).unwrap();
     let data2 = fs::read(&archive2).unwrap();
 
-    assert_eq!(data1, data2, "two compressions should produce identical output");
+    assert_eq!(
+        data1, data2,
+        "two compressions should produce identical output"
+    );
 }
 
 #[test]
@@ -42,7 +59,8 @@ fn test_concurrent_compress_calls() {
             let src = source.clone();
             let out = tmp.path().join(format!("out_{i}.zip"));
             thread::spawn(move || {
-                compress_directory(&src, &out, 6, CompressionMethod::default(), &NoProgress).unwrap();
+                compress_directory(&src, &out, 6, CompressionMethod::default(), &NoProgress)
+                    .unwrap();
                 out
             })
         })
@@ -69,7 +87,14 @@ fn test_concurrent_extract_calls() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let handles: Vec<_> = (0..4)
         .map(|i| {
@@ -118,7 +143,14 @@ fn test_parallel_with_mixed_sizes() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 1, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        1,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();

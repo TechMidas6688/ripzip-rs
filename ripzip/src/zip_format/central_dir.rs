@@ -2,9 +2,8 @@ use byteorder::{LittleEndian, WriteBytesExt};
 use std::io::Write;
 
 use super::{
-    CENTRAL_DIR_HEADER_SIGNATURE, COMPRESSION_ZSTD, VERSION_MADE_BY,
+    zip64_overflow_u32, CENTRAL_DIR_HEADER_SIGNATURE, COMPRESSION_ZSTD, VERSION_MADE_BY,
     VERSION_NEEDED_DEFLATE, VERSION_NEEDED_ZIP64, VERSION_NEEDED_ZSTD, ZIP64_EXTRA_FIELD_TAG,
-    zip64_overflow_u32,
 };
 
 /// Represents a central directory entry in the ZIP archive.
@@ -128,15 +127,23 @@ mod tests {
 
     #[test]
     fn test_central_dir_entry_size() {
-        let entry =
-            CentralDirEntry::new(b"test.txt", 8, 0x12345678, 100, 200, 0, 0, 0, false);
+        let entry = CentralDirEntry::new(b"test.txt", 8, 0x12345678, 100, 200, 0, 0, 0, false);
         assert_eq!(entry.entry_size(), 46 + 8); // 46 fixed + 8 filename
     }
 
     #[test]
     fn test_central_dir_roundtrip() {
-        let entry =
-            CentralDirEntry::new(b"hello.txt", 8, 0xAABBCCDD, 50, 100, 300, 0x1234, 0x5678, false);
+        let entry = CentralDirEntry::new(
+            b"hello.txt",
+            8,
+            0xAABBCCDD,
+            50,
+            100,
+            300,
+            0x1234,
+            0x5678,
+            false,
+        );
         let mut buf = Vec::new();
         entry.write_to(&mut buf).unwrap();
 

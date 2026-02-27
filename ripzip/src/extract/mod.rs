@@ -11,7 +11,10 @@ use crate::error::{Result, RipzipError};
 use crate::fs_utils::{to_long_path, validate_extract_path};
 use crate::progress::ProgressReporter;
 
-use self::zip_reader::{parse_archive, parse_archive_from_reader, parse_local_header_data_offset, parse_local_header_data_offset_from_reader};
+use self::zip_reader::{
+    parse_archive, parse_archive_from_reader, parse_local_header_data_offset,
+    parse_local_header_data_offset_from_reader,
+};
 
 /// Threshold for mmap vs file-handle extraction.
 pub(crate) const MMAP_THRESHOLD: u64 = 2 * 1024 * 1024 * 1024; // 2GB
@@ -50,12 +53,10 @@ fn extract_mmap(
     output_dir: &Path,
     progress: &dyn ProgressReporter,
 ) -> Result<()> {
-    let file = File::open(archive_path)
-        .map_err(|e| RipzipError::io_with_path(archive_path, e))?;
+    let file = File::open(archive_path).map_err(|e| RipzipError::io_with_path(archive_path, e))?;
 
     let mmap = unsafe {
-        memmap2::Mmap::map(&file)
-            .map_err(|e| RipzipError::io_with_path(archive_path, e))?
+        memmap2::Mmap::map(&file).map_err(|e| RipzipError::io_with_path(archive_path, e))?
     };
 
     let archive = parse_archive(&mmap)?;
@@ -94,8 +95,7 @@ fn extract_reader(
     output_dir: &Path,
     progress: &dyn ProgressReporter,
 ) -> Result<()> {
-    let file = File::open(archive_path)
-        .map_err(|e| RipzipError::io_with_path(archive_path, e))?;
+    let file = File::open(archive_path).map_err(|e| RipzipError::io_with_path(archive_path, e))?;
     let mut reader = BufReader::new(file);
 
     let archive = parse_archive_from_reader(&mut reader)?;
@@ -121,8 +121,8 @@ fn extract_reader(
     let files: Vec<_> = archive.entries.iter().filter(|e| !e.is_dir).collect();
 
     files.par_iter().try_for_each(|entry| {
-        let file = File::open(archive_path)
-            .map_err(|e| RipzipError::io_with_path(archive_path, e))?;
+        let file =
+            File::open(archive_path).map_err(|e| RipzipError::io_with_path(archive_path, e))?;
         let mut reader = BufReader::new(file);
 
         let data_offset =

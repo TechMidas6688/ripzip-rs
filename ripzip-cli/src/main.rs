@@ -81,7 +81,9 @@ fn main() -> Result<()> {
             let compression_method = match method.to_lowercase().as_str() {
                 "deflate" => CompressionMethod::Deflate,
                 "zstd" => CompressionMethod::Zstd,
-                other => anyhow::bail!("unknown compression method: {other} (expected \"deflate\" or \"zstd\")"),
+                other => anyhow::bail!(
+                    "unknown compression method: {other} (expected \"deflate\" or \"zstd\")"
+                ),
             };
             if quiet {
                 ripzip::compress_directory(&dir, &output, level, compression_method, &NoProgress)

@@ -52,16 +52,12 @@ pub fn to_long_path(path: &Path) -> PathBuf {
 pub fn validate_extract_path(path: &str) -> Result<()> {
     // Reject empty paths
     if path.is_empty() {
-        return Err(RipzipError::PathTraversal(
-            "empty path".to_string(),
-        ));
+        return Err(RipzipError::PathTraversal("empty path".to_string()));
     }
 
     // Reject absolute paths (Unix and Windows)
     if path.starts_with('/') || path.starts_with('\\') {
-        return Err(RipzipError::PathTraversal(format!(
-            "absolute path: {path}"
-        )));
+        return Err(RipzipError::PathTraversal(format!("absolute path: {path}")));
     }
 
     // Reject Windows drive letters (C:, D:, etc.)
@@ -136,31 +132,27 @@ pub fn walk_directory(root: &Path) -> Result<Vec<FileEntry>> {
         .follow_links(true)
         .sort_by_file_name()
     {
-        let dir_entry = result.map_err(|e| {
-            RipzipError::IoWithPath {
-                path: e.path().unwrap_or(root).to_path_buf(),
-                source: std::io::Error::new(std::io::ErrorKind::Other, e.to_string()),
-            }
+        let dir_entry = result.map_err(|e| RipzipError::IoWithPath {
+            path: e.path().unwrap_or(root).to_path_buf(),
+            source: std::io::Error::new(std::io::ErrorKind::Other, e.to_string()),
         })?;
 
         let path = dir_entry.path();
-        let relative = path.strip_prefix(root).map_err(|e| {
-            RipzipError::IoWithPath {
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|e| RipzipError::IoWithPath {
                 path: path.to_path_buf(),
                 source: std::io::Error::new(std::io::ErrorKind::Other, e.to_string()),
-            }
-        })?;
+            })?;
 
         // Skip the root directory itself
         if relative.as_os_str().is_empty() {
             continue;
         }
 
-        let metadata = dir_entry.metadata().map_err(|e| {
-            RipzipError::IoWithPath {
-                path: path.to_path_buf(),
-                source: std::io::Error::new(std::io::ErrorKind::Other, e.to_string()),
-            }
+        let metadata = dir_entry.metadata().map_err(|e| RipzipError::IoWithPath {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(std::io::ErrorKind::Other, e.to_string()),
         })?;
 
         let is_dir = metadata.is_dir();

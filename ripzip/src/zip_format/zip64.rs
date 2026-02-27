@@ -1,7 +1,9 @@
 use byteorder::{LittleEndian, WriteBytesExt};
 use std::io::Write;
 
-use super::{VERSION_MADE_BY, VERSION_NEEDED_ZIP64, ZIP64_EOCD_LOCATOR_SIGNATURE, ZIP64_EOCD_SIGNATURE};
+use super::{
+    VERSION_MADE_BY, VERSION_NEEDED_ZIP64, ZIP64_EOCD_LOCATOR_SIGNATURE, ZIP64_EOCD_SIGNATURE,
+};
 
 /// ZIP64 End of Central Directory Record.
 pub struct Zip64Eocd {
@@ -16,11 +18,7 @@ pub struct Zip64Eocd {
 }
 
 impl Zip64Eocd {
-    pub fn new(
-        num_entries: u64,
-        central_dir_size: u64,
-        central_dir_offset: u64,
-    ) -> Self {
+    pub fn new(num_entries: u64, central_dir_size: u64, central_dir_offset: u64) -> Self {
         Self {
             version_made_by: VERSION_MADE_BY,
             version_needed: VERSION_NEEDED_ZIP64,

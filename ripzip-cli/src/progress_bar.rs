@@ -36,6 +36,7 @@ impl ProgressReporter for IndicatifReporter {
 
     fn finish(&self) {
         let files = self.total_files.load(Ordering::Relaxed);
-        self.bar.finish_with_message(format!("{files} files processed"));
+        self.bar
+            .finish_with_message(format!("{files} files processed"));
     }
 }

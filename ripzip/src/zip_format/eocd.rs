@@ -1,7 +1,7 @@
 use byteorder::{LittleEndian, WriteBytesExt};
 use std::io::Write;
 
-use super::{EOCD_SIGNATURE, zip64_overflow_u16, zip64_overflow_u32};
+use super::{zip64_overflow_u16, zip64_overflow_u32, EOCD_SIGNATURE};
 
 /// End of Central Directory Record.
 pub struct Eocd {
@@ -14,11 +14,7 @@ pub struct Eocd {
 }
 
 impl Eocd {
-    pub fn new(
-        num_entries: u64,
-        central_dir_size: u64,
-        central_dir_offset: u64,
-    ) -> Self {
+    pub fn new(num_entries: u64, central_dir_size: u64, central_dir_offset: u64) -> Self {
         Self {
             disk_number: 0,
             disk_with_central_dir: 0,

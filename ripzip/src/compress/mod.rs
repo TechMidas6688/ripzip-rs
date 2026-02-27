@@ -5,10 +5,10 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
-use crate::CompressionMethod;
 use crate::error::{Result, RipzipError};
 use crate::fs_utils::{self, FileEntry};
 use crate::progress::ProgressReporter;
+use crate::CompressionMethod;
 
 use self::parallel::compress_entry;
 use self::zip_writer::write_zip;
@@ -66,7 +66,15 @@ pub fn compress_directory(
     // Parallel compression
     let compressed: Result<Vec<_>> = entries
         .par_iter()
-        .map(|entry| compress_entry(entry, compression_level, method, progress, in_memory_threshold))
+        .map(|entry| {
+            compress_entry(
+                entry,
+                compression_level,
+                method,
+                progress,
+                in_memory_threshold,
+            )
+        })
         .collect();
 
     let mut compressed = compressed?;
@@ -122,8 +130,8 @@ fn compute_threshold_inner(file_sizes: &[u64], budget: u64, num_threads: u64) ->
     }
 
     // Primary: per-file threshold from concurrent cost
-    let mut threshold = (budget / (num_threads.max(1) * 2))
-        .clamp(MIN_IN_MEMORY_THRESHOLD, MAX_IN_MEMORY_THRESHOLD);
+    let mut threshold =
+        (budget / (num_threads.max(1) * 2)).clamp(MIN_IN_MEMORY_THRESHOLD, MAX_IN_MEMORY_THRESHOLD);
 
     // Secondary: accumulated safety cap
     let accumulated_cap = budget.saturating_mul(ACCUMULATED_BUDGET_MULTIPLIER);
@@ -157,7 +165,11 @@ fn available_memory_bytes() -> Option<u64> {
     let mut sys = System::new();
     sys.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
     let avail = sys.available_memory();
-    if avail > 0 { Some(avail) } else { None }
+    if avail > 0 {
+        Some(avail)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

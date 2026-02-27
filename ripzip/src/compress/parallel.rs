@@ -1,15 +1,15 @@
 use std::io::{Read, Write};
 
-use flate2::Compression;
 use flate2::write::DeflateEncoder;
+use flate2::Compression;
 use tempfile::TempPath;
 
-use crate::CompressionMethod;
 use crate::error::{Result, RipzipError};
 use crate::fs_utils::FileEntry;
 use crate::progress::ProgressReporter;
 use crate::zip_format::crc::Crc32Hasher;
 use crate::zip_format::{COMPRESSION_DEFLATED, COMPRESSION_STORED, COMPRESSION_ZSTD};
+use crate::CompressionMethod;
 
 /// Chunk size for streaming compression.
 const CHUNK_SIZE: usize = 256 * 1024; // 256KB

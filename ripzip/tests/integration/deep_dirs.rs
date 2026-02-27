@@ -1,5 +1,5 @@
+use ripzip::{compress_directory, extract_to_directory, CompressionMethod, NoProgress};
 use std::fs;
-use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
 
 #[test]
 fn test_deep_nesting_50_levels() {
@@ -14,7 +14,14 @@ fn test_deep_nesting_50_levels() {
     fs::write(deep_path.join("deep.txt"), "very deep").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -41,14 +48,20 @@ fn test_many_files_in_one_dir() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 1, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        1,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
 
     for i in 0..500 {
-        let content =
-            fs::read_to_string(extract_dir.join(format!("flat/f{i:04}.txt"))).unwrap();
+        let content = fs::read_to_string(extract_dir.join(format!("flat/f{i:04}.txt"))).unwrap();
         assert_eq!(content, format!("{i}"));
     }
 }
@@ -68,17 +81,22 @@ fn test_wide_directory_tree() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
 
     for i in 0..10 {
         for j in 0..10 {
-            let content = fs::read_to_string(
-                extract_dir.join(format!("dir_{i}/sub_{j}/file.txt")),
-            )
-            .unwrap();
+            let content =
+                fs::read_to_string(extract_dir.join(format!("dir_{i}/sub_{j}/file.txt"))).unwrap();
             assert_eq!(content, format!("{i}_{j}"));
         }
     }
@@ -100,7 +118,14 @@ fn test_long_path() {
     fs::write(long_path.join("file.txt"), "long path content").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -149,7 +174,14 @@ fn test_path_exceeds_max_path_260() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("e");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -162,8 +194,7 @@ fn test_path_exceeds_max_path_260() {
     let long_check = ripzip::fs_utils::to_long_path(&check_path);
 
     for i in 0..5 {
-        let content =
-            fs::read_to_string(long_check.join(format!("file_{i}.txt"))).unwrap();
+        let content = fs::read_to_string(long_check.join(format!("file_{i}.txt"))).unwrap();
         assert_eq!(content, format!("deep content {i}"));
     }
 }
@@ -205,7 +236,14 @@ fn test_path_exceeds_500_chars() {
     );
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("e");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -260,7 +298,14 @@ fn test_many_files_at_long_paths() {
     );
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 1, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        1,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("e");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();

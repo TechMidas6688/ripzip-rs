@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
+use ripzip::{compress_directory, extract_to_directory, CompressionMethod, NoProgress};
 
 fn assert_dirs_equal(a: &Path, b: &Path) {
     let mut a_files: Vec<_> = walkdir::WalkDir::new(a)
@@ -45,11 +45,7 @@ fn assert_dirs_equal(a: &Path, b: &Path) {
             "filename mismatch: {:?} vs {:?}",
             a_entry.0, b_entry.0
         );
-        assert_eq!(
-            a_entry.1, b_entry.1,
-            "content mismatch for {:?}",
-            a_entry.0
-        );
+        assert_eq!(a_entry.1, b_entry.1, "content mismatch for {:?}", a_entry.0);
     }
 }
 
@@ -62,7 +58,14 @@ fn test_round_trip_simple() {
     fs::write(source.join("subdir/nested.txt"), "Nested file content").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     assert!(archive.exists());
     assert!(archive.metadata().unwrap().len() > 0);
@@ -80,11 +83,22 @@ fn test_round_trip_multiple_files() {
     fs::create_dir_all(&source).unwrap();
 
     for i in 0..20 {
-        fs::write(source.join(format!("file_{i:03}.txt")), format!("Content of file {i}")).unwrap();
+        fs::write(
+            source.join(format!("file_{i:03}.txt")),
+            format!("Content of file {i}"),
+        )
+        .unwrap();
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 1, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        1,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -107,7 +121,14 @@ fn test_round_trip_nested_directories() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -127,7 +148,14 @@ fn test_round_trip_compression_levels() {
 
     for level in [1, 6, 9] {
         let archive = tmp.path().join(format!("test_level_{level}.zip"));
-        compress_directory(&source, &archive, level, CompressionMethod::default(), &NoProgress).unwrap();
+        compress_directory(
+            &source,
+            &archive,
+            level,
+            CompressionMethod::default(),
+            &NoProgress,
+        )
+        .unwrap();
 
         let extract_dir = tmp.path().join(format!("extracted_{level}"));
         extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -155,7 +183,14 @@ fn test_round_trip_preserves_content_exactly() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -163,7 +198,8 @@ fn test_round_trip_preserves_content_exactly() {
     for (name, expected) in &contents {
         let actual = fs::read(extract_dir.join(name)).unwrap();
         assert_eq!(
-            expected, &actual,
+            expected,
+            &actual,
             "content mismatch for {name}: expected {} bytes, got {} bytes",
             expected.len(),
             actual.len()

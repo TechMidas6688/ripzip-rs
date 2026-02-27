@@ -32,8 +32,7 @@ pub fn extract_entry_mmap(
 
     // Ensure parent directory exists
     if let Some(parent) = output_path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| RipzipError::io_with_path(parent, e))?;
+        std::fs::create_dir_all(parent).map_err(|e| RipzipError::io_with_path(parent, e))?;
     }
 
     let start = data_offset as usize;
@@ -83,8 +82,7 @@ pub fn extract_entry_reader(
     }
 
     if let Some(parent) = output_path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| RipzipError::io_with_path(parent, e))?;
+        std::fs::create_dir_all(parent).map_err(|e| RipzipError::io_with_path(parent, e))?;
     }
 
     // Read compressed data
@@ -128,8 +126,7 @@ fn extract_stored(
 
     // Write directly to destination -- no tempfile needed for extraction.
     // The archive is the source of truth; if extraction fails the user re-extracts.
-    let file = File::create(output_path)
-        .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+    let file = File::create(output_path).map_err(|e| RipzipError::io_with_path(output_path, e))?;
     let mut writer = BufWriter::new(file);
     writer
         .write_all(data)
@@ -148,8 +145,7 @@ fn extract_deflated(
     entry: &ZipEntry,
     progress: &dyn ProgressReporter,
 ) -> Result<()> {
-    let file = File::create(output_path)
-        .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+    let file = File::create(output_path).map_err(|e| RipzipError::io_with_path(output_path, e))?;
     let mut writer = BufWriter::new(file);
 
     let mut crc_hasher = Crc32Hasher::new();
@@ -194,8 +190,7 @@ fn extract_zstd(
     entry: &ZipEntry,
     progress: &dyn ProgressReporter,
 ) -> Result<()> {
-    let file = File::create(output_path)
-        .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+    let file = File::create(output_path).map_err(|e| RipzipError::io_with_path(output_path, e))?;
     let mut writer = BufWriter::new(file);
 
     let mut crc_hasher = Crc32Hasher::new();

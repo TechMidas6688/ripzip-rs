@@ -76,14 +76,14 @@ pub fn list_archive(archive_path: &Path) -> Result<Vec<extract::zip_reader::ZipE
     let file = std::fs::File::open(archive_path)
         .map_err(|e| RipzipError::io_with_path(archive_path, e))?;
 
-    let file_size = file.metadata()
+    let file_size = file
+        .metadata()
         .map_err(|e| RipzipError::io_with_path(archive_path, e))?
         .len();
 
     if file_size < extract::MMAP_THRESHOLD {
         let mmap = unsafe {
-            memmap2::Mmap::map(&file)
-                .map_err(|e| RipzipError::io_with_path(archive_path, e))?
+            memmap2::Mmap::map(&file).map_err(|e| RipzipError::io_with_path(archive_path, e))?
         };
         let archive = extract::zip_reader::parse_archive(&mmap)?;
         Ok(archive.entries)

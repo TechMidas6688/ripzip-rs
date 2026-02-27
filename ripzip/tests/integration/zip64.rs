@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::Write;
 
-use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
+use ripzip::{compress_directory, extract_to_directory, CompressionMethod, NoProgress};
 
 /// Test ZIP64 with >65,535 entries.
 ///
@@ -24,7 +24,14 @@ fn test_zip64_many_entries() {
     }
 
     let archive = tmp.path().join("many_entries.zip");
-    compress_directory(&source, &archive, 1, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        1,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     // Verify ripzip can extract its own ZIP64 archive
     let extract_dir = tmp.path().join("extracted");
@@ -33,10 +40,8 @@ fn test_zip64_many_entries() {
     // Spot-check a few entries
     for i in [0, 1000, 32_768, 65_000, 65_535] {
         let subdir = format!("d{:03}", i / 1000);
-        let content = fs::read_to_string(
-            extract_dir.join(format!("{subdir}/f{i:06}.txt")),
-        )
-        .unwrap();
+        let content =
+            fs::read_to_string(extract_dir.join(format!("{subdir}/f{i:06}.txt"))).unwrap();
         assert_eq!(content, format!("{i}"));
     }
 
@@ -82,10 +87,8 @@ fn test_zip64_zip_crate_many_entries_ripzip_extract() {
     // Spot-check
     for i in [0, 1000, 32_768, 65_000, 65_535] {
         let subdir = format!("d{:03}", i / 1000);
-        let content = fs::read_to_string(
-            extract_dir.join(format!("{subdir}/f{i:06}.txt")),
-        )
-        .unwrap();
+        let content =
+            fs::read_to_string(extract_dir.join(format!("{subdir}/f{i:06}.txt"))).unwrap();
         assert_eq!(content, format!("{i}"));
     }
 }
@@ -115,7 +118,14 @@ fn test_zip64_large_offset() {
     }
 
     let archive = tmp.path().join("large_offset.zip");
-    compress_directory(&source, &archive, 1, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        1,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     // Verify ripzip can extract
     let extract_dir = tmp.path().join("extracted");

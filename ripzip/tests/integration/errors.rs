@@ -1,6 +1,8 @@
 use std::fs;
 
-use ripzip::{CompressionMethod, NoProgress, RipzipError, compress_directory, extract_to_directory};
+use ripzip::{
+    compress_directory, extract_to_directory, CompressionMethod, NoProgress, RipzipError,
+};
 
 #[test]
 fn test_compress_nonexistent_source() {
@@ -46,11 +48,7 @@ fn test_extract_invalid_archive() {
     let bad_archive = tmp.path().join("bad.zip");
     fs::write(&bad_archive, "this is not a zip file").unwrap();
 
-    let result = extract_to_directory(
-        &bad_archive,
-        &tmp.path().join("out"),
-        &NoProgress,
-    );
+    let result = extract_to_directory(&bad_archive, &tmp.path().join("out"), &NoProgress);
 
     assert!(result.is_err());
     match result.unwrap_err() {
@@ -69,18 +67,21 @@ fn test_extract_truncated_archive() {
     fs::write(source.join("file.txt"), "hello").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
 
     // Truncate it
     let data = fs::read(&archive).unwrap();
     let truncated = tmp.path().join("truncated.zip");
     fs::write(&truncated, &data[..data.len() / 2]).unwrap();
 
-    let result = extract_to_directory(
-        &truncated,
-        &tmp.path().join("out"),
-        &NoProgress,
-    );
+    let result = extract_to_directory(&truncated, &tmp.path().join("out"), &NoProgress);
     assert!(result.is_err());
 }
 
@@ -90,11 +91,7 @@ fn test_extract_empty_file() {
     let empty = tmp.path().join("empty.zip");
     fs::write(&empty, "").unwrap();
 
-    let result = extract_to_directory(
-        &empty,
-        &tmp.path().join("out"),
-        &NoProgress,
-    );
+    let result = extract_to_directory(&empty, &tmp.path().join("out"), &NoProgress);
     assert!(result.is_err());
 }
 
