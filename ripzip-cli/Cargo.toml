@@ -1,8 +1,9 @@
 [package]
 name = "ripzip-cli"
 version = "0.1.0"
-edition = "2024"
-description = "The fastest zip/unzip CLI"
+edition = "2021"
+rust-version = "1.75"
+description = "A multi-threaded zip/unzip CLI"
 license = "MIT"
 
 [[bin]]

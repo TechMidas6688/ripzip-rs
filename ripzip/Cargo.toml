@@ -1,8 +1,9 @@
 [package]
 name = "ripzip"
 version = "0.1.0"
-edition = "2024"
-description = "The fastest zip/unzip library in Rust"
+edition = "2021"
+rust-version = "1.75"
+description = "A multi-threaded zip/unzip library"
 license = "MIT"
 
 [dependencies]

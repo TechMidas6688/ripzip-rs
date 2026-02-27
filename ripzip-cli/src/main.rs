@@ -9,7 +9,7 @@ use progress_bar::IndicatifReporter;
 use ripzip::{CompressionMethod, NoProgress};
 
 #[derive(Parser)]
-#[command(name = "ripzip", about = "The fastest zip/unzip tool", version)]
+#[command(name = "ripzip", about = "A multi-threaded zip/unzip tool", version)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,

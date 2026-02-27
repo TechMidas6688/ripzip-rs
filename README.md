@@ -1,6 +1,6 @@
 # ripzip
 
-The fastest zip/unzip library and CLI for Rust. Parallel compression and extraction with industrial-grade safety guarantees.
+A multi-threaded zip/unzip library and CLI for Rust.
 
 ## Features
 
