@@ -15,6 +15,7 @@ pub struct ZipEntry {
     pub local_header_offset: u64,
     pub is_dir: bool,
     pub external_attributes: u32,
+    pub version_made_by: u16,
 }
 
 /// Parsed archive metadata.
@@ -47,19 +48,35 @@ pub fn parse_archive(data: &[u8]) -> Result<ArchiveInfo> {
     let _disk_cd = cursor.read_u16::<LittleEndian>()?;
     let num_entries_disk = cursor.read_u16::<LittleEndian>()?;
     let num_entries_total = cursor.read_u16::<LittleEndian>()?;
-    let cd_size = cursor.read_u32::<LittleEndian>()?;
-    let cd_offset = cursor.read_u32::<LittleEndian>()?;
+    let cd_size_raw = cursor.read_u32::<LittleEndian>()?;
+    let cd_offset_raw = cursor.read_u32::<LittleEndian>()?;
     let _comment_len = cursor.read_u16::<LittleEndian>()?;
 
-    // Check for ZIP64 EOCD
-    let (num_entries, cd_size, cd_offset) = if num_entries_disk == 0xFFFF
+    // Compute base offset for archives with prepended data (e.g.
+    // self-extracting ZIPs).  In a standard archive the central directory
+    // ends right where the EOCD begins, so eocd_offset == cd_offset +
+    // cd_size.  Any excess is the prepend length.  For ZIP64 the raw
+    // EOCD fields are sentinel values, so we skip the adjustment.
+    let is_zip64 = num_entries_disk == 0xFFFF
         || num_entries_total == 0xFFFF
-        || cd_size == 0xFFFFFFFF
-        || cd_offset == 0xFFFFFFFF
-    {
+        || cd_size_raw == 0xFFFFFFFF
+        || cd_offset_raw == 0xFFFFFFFF;
+
+    let base_offset = if is_zip64 {
+        0u64
+    } else {
+        eocd_offset as u64 - cd_size_raw as u64 - cd_offset_raw as u64
+    };
+
+    // Check for ZIP64 EOCD
+    let (num_entries, cd_size, cd_offset) = if is_zip64 {
         parse_zip64_eocd(data, eocd_offset)?
     } else {
-        (num_entries_total as u64, cd_size as u64, cd_offset as u64)
+        (
+            num_entries_total as u64,
+            cd_size_raw as u64,
+            cd_offset_raw as u64 + base_offset,
+        )
     };
 
     // Parse central directory entries
@@ -74,7 +91,8 @@ pub fn parse_archive(data: &[u8]) -> Result<ArchiveInfo> {
     let mut total_uncompressed = 0u64;
 
     for _ in 0..num_entries {
-        let entry = parse_central_dir_entry(data, &mut pos)?;
+        let mut entry = parse_central_dir_entry(data, &mut pos)?;
+        entry.local_header_offset += base_offset;
         total_uncompressed += entry.uncompressed_size;
         entries.push(entry);
     }
@@ -119,18 +137,29 @@ pub fn parse_archive_from_reader<R: Read + Seek>(reader: &mut R) -> Result<Archi
     let _disk_cd = reader.read_u16::<LittleEndian>()?;
     let num_entries_disk = reader.read_u16::<LittleEndian>()?;
     let num_entries_total = reader.read_u16::<LittleEndian>()?;
-    let cd_size = reader.read_u32::<LittleEndian>()?;
-    let cd_offset = reader.read_u32::<LittleEndian>()?;
+    let cd_size_raw = reader.read_u32::<LittleEndian>()?;
+    let cd_offset_raw = reader.read_u32::<LittleEndian>()?;
     let _comment_len = reader.read_u16::<LittleEndian>()?;
 
-    let (num_entries, _cd_size, cd_offset) = if num_entries_disk == 0xFFFF
+    let is_zip64 = num_entries_disk == 0xFFFF
         || num_entries_total == 0xFFFF
-        || cd_size == 0xFFFFFFFF
-        || cd_offset == 0xFFFFFFFF
-    {
+        || cd_size_raw == 0xFFFFFFFF
+        || cd_offset_raw == 0xFFFFFFFF;
+
+    let base_offset = if is_zip64 {
+        0u64
+    } else {
+        eocd_abs - cd_size_raw as u64 - cd_offset_raw as u64
+    };
+
+    let (num_entries, _cd_size, cd_offset) = if is_zip64 {
         parse_zip64_eocd(&tail, eocd_rel)?
     } else {
-        (num_entries_total as u64, cd_size as u64, cd_offset as u64)
+        (
+            num_entries_total as u64,
+            cd_size_raw as u64,
+            cd_offset_raw as u64 + base_offset,
+        )
     };
 
     // Read and parse central directory
@@ -143,7 +172,8 @@ pub fn parse_archive_from_reader<R: Read + Seek>(reader: &mut R) -> Result<Archi
     let mut total_uncompressed = 0u64;
 
     for _ in 0..num_entries {
-        let entry = parse_central_dir_entry(&cd_data, &mut pos)?;
+        let mut entry = parse_central_dir_entry(&cd_data, &mut pos)?;
+        entry.local_header_offset += base_offset;
         total_uncompressed += entry.uncompressed_size;
         entries.push(entry);
     }
@@ -240,7 +270,7 @@ fn parse_central_dir_entry(data: &[u8], pos: &mut usize) -> Result<ZipEntry> {
         )));
     }
 
-    let _version_made = cursor.read_u16::<LittleEndian>()?;
+    let version_made_by = cursor.read_u16::<LittleEndian>()?;
     let _version_needed = cursor.read_u16::<LittleEndian>()?;
     let _flags = cursor.read_u16::<LittleEndian>()?;
     let compression_method = cursor.read_u16::<LittleEndian>()?;
@@ -302,6 +332,7 @@ fn parse_central_dir_entry(data: &[u8], pos: &mut usize) -> Result<ZipEntry> {
         local_header_offset,
         is_dir,
         external_attributes,
+        version_made_by,
     })
 }
 

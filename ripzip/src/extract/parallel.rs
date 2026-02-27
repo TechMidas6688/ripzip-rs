@@ -14,6 +14,28 @@ use super::zip_reader::ZipEntry;
 
 const CHUNK_SIZE: usize = 256 * 1024;
 
+/// On Unix, set file permissions from the ZIP external_attributes if the
+/// entry was created on a Unix system (version_made_by upper byte == 3).
+#[cfg(unix)]
+fn set_unix_permissions(path: &Path, entry: &ZipEntry) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    if entry.version_made_by >> 8 == 3 {
+        let mode = (entry.external_attributes >> 16) & 0o777;
+        if mode != 0 {
+            let perms = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(path, perms)
+                .map_err(|e| RipzipError::io_with_path(path, e))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn set_unix_permissions(_path: &Path, _entry: &ZipEntry) -> Result<()> {
+    Ok(())
+}
+
 /// Extract a single entry from mmap'd archive data.
 pub fn extract_entry_mmap(
     entry: &ZipEntry,
@@ -62,6 +84,7 @@ pub fn extract_entry_mmap(
         }
     }
 
+    set_unix_permissions(&output_path, entry)?;
     Ok(())
 }
 
@@ -105,6 +128,7 @@ pub fn extract_entry_reader(
         }
     }
 
+    set_unix_permissions(&output_path, entry)?;
     Ok(())
 }
 

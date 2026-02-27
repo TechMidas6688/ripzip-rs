@@ -246,6 +246,66 @@ fn test_compress_overwrites_existing_archive() {
 }
 
 #[test]
+fn test_extraction_overwrites_existing_files() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Create first source with files a.txt and shared.txt
+    let source1 = tmp.path().join("source1");
+    fs::create_dir_all(&source1).unwrap();
+    fs::write(source1.join("a.txt"), "only in archive 1").unwrap();
+    fs::write(source1.join("shared.txt"), "original content").unwrap();
+
+    let archive1 = tmp.path().join("archive1.zip");
+    compress_directory(
+        &source1,
+        &archive1,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
+
+    // Create second source with files b.txt and shared.txt (different content)
+    let source2 = tmp.path().join("source2");
+    fs::create_dir_all(&source2).unwrap();
+    fs::write(source2.join("b.txt"), "only in archive 2").unwrap();
+    fs::write(source2.join("shared.txt"), "updated content").unwrap();
+
+    let archive2 = tmp.path().join("archive2.zip");
+    compress_directory(
+        &source2,
+        &archive2,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
+
+    // Extract archive1, then archive2 into the same directory
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive1, &extract_dir, &NoProgress).unwrap();
+    extract_to_directory(&archive2, &extract_dir, &NoProgress).unwrap();
+
+    // shared.txt should have the updated content from archive2
+    assert_eq!(
+        fs::read_to_string(extract_dir.join("shared.txt")).unwrap(),
+        "updated content"
+    );
+
+    // a.txt should remain from the first extraction
+    assert_eq!(
+        fs::read_to_string(extract_dir.join("a.txt")).unwrap(),
+        "only in archive 1"
+    );
+
+    // b.txt should be present from the second extraction
+    assert_eq!(
+        fs::read_to_string(extract_dir.join("b.txt")).unwrap(),
+        "only in archive 2"
+    );
+}
+
+#[test]
 fn test_compress_overwrites_non_zip_file() {
     let tmp = tempfile::tempdir().unwrap();
     let archive = tmp.path().join("out.zip");

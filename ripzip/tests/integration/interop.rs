@@ -344,6 +344,182 @@ fn test_zstd_stored_fallback() {
     assert_eq!(data, buf);
 }
 
+/// Test that archives with prepended data (e.g. self-extracting ZIPs) can be extracted.
+#[test]
+fn test_prepended_data_archive() {
+    let tmp = tempfile::tempdir().unwrap();
+    let clean_archive = tmp.path().join("clean.zip");
+
+    // Create a normal archive with the zip crate
+    {
+        let file = fs::File::create(&clean_archive).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("hello.txt", options).unwrap();
+        zip.write_all(b"Hello from prepended archive!").unwrap();
+        zip.start_file("data/numbers.txt", options).unwrap();
+        zip.write_all(b"1 2 3").unwrap();
+        zip.finish().unwrap();
+    }
+
+    // Prepend arbitrary bytes (simulating a self-extracting stub)
+    let zip_data = fs::read(&clean_archive).unwrap();
+    let prepend = b"#!/bin/sh\n# SFX stub\nexit 0\n";
+    let mut sfx = Vec::with_capacity(prepend.len() + zip_data.len());
+    sfx.extend_from_slice(prepend);
+    sfx.extend_from_slice(&zip_data);
+
+    let sfx_archive = tmp.path().join("sfx.zip");
+    fs::write(&sfx_archive, &sfx).unwrap();
+
+    // ripzip should still be able to extract it
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&sfx_archive, &extract_dir, &NoProgress).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(extract_dir.join("hello.txt")).unwrap(),
+        "Hello from prepended archive!"
+    );
+    assert_eq!(
+        fs::read_to_string(extract_dir.join("data/numbers.txt")).unwrap(),
+        "1 2 3"
+    );
+}
+
+/// Test that archives using data descriptors (bit 3 of flags) are extracted correctly.
+/// ripzip reads sizes from the central directory, not local headers, so data descriptors
+/// should be transparent.
+#[test]
+fn test_data_descriptor_archive() {
+    let tmp = tempfile::tempdir().unwrap();
+    let archive = tmp.path().join("datadesc.zip");
+
+    // Create a normal archive, then patch the local file header to simulate a
+    // data descriptor entry: set bit 3 of the general purpose flags and zero
+    // out CRC/sizes in the local header.  The central directory retains the
+    // correct values, which is what ripzip uses.
+    {
+        let file = fs::File::create(&archive).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("streamed.txt", options).unwrap();
+        zip.write_all(b"Data descriptor content").unwrap();
+        zip.finish().unwrap();
+    }
+
+    // Patch the local file header:
+    // - Offset 6-7: general purpose bit flag → set bit 3
+    // - Offset 14-17: CRC-32 → zero
+    // - Offset 18-21: compressed size → zero
+    // - Offset 22-25: uncompressed size → zero
+    let mut data = fs::read(&archive).unwrap();
+    // Verify local file header signature
+    assert_eq!(&data[0..4], &[0x50, 0x4b, 0x03, 0x04]);
+    data[6] |= 0x08; // set bit 3 of general purpose bit flag
+    data[14..18].copy_from_slice(&[0; 4]); // zero CRC
+    data[18..22].copy_from_slice(&[0; 4]); // zero compressed size
+    data[22..26].copy_from_slice(&[0; 4]); // zero uncompressed size
+    fs::write(&archive, &data).unwrap();
+
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(extract_dir.join("streamed.txt")).unwrap(),
+        "Data descriptor content"
+    );
+}
+
+/// Test that ZIP entries with Unix symlink attributes are extracted as regular
+/// files (containing the literal target bytes), NOT as OS symlinks.
+#[test]
+fn test_symlink_entry_extracted_as_regular_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let archive = tmp.path().join("symlink.zip");
+
+    // Build a minimal ZIP by hand with symlink external attributes.
+    // Unix symlink mode = 0o120777, stored in upper 16 bits of external_attributes.
+    {
+        let file = fs::File::create(&archive).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .unix_permissions(0o120777);
+
+        zip.start_file("link.txt", options).unwrap();
+        zip.write_all(b"/etc/passwd").unwrap();
+        zip.finish().unwrap();
+    }
+
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+
+    let path = extract_dir.join("link.txt");
+
+    // Must be a regular file, not a symlink
+    let meta = fs::symlink_metadata(&path).unwrap();
+    assert!(
+        meta.is_file(),
+        "symlink entry should be extracted as a regular file"
+    );
+
+    // Content should be the literal symlink target bytes
+    assert_eq!(fs::read_to_string(&path).unwrap(), "/etc/passwd");
+}
+
+/// Test that Unix file permissions are preserved during extraction.
+#[cfg(unix)]
+#[test]
+fn test_unix_permissions_preserved() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let archive = tmp.path().join("perms.zip");
+
+    // Create archive with specific Unix permissions
+    {
+        let file = fs::File::create(&archive).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+
+        let opts_exec = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .unix_permissions(0o755);
+        zip.start_file("script.sh", opts_exec).unwrap();
+        zip.write_all(b"#!/bin/sh\necho hello").unwrap();
+
+        let opts_readonly = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .unix_permissions(0o444);
+        zip.start_file("readonly.txt", opts_readonly).unwrap();
+        zip.write_all(b"read only").unwrap();
+
+        zip.finish().unwrap();
+    }
+
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+
+    let script_perms = fs::metadata(extract_dir.join("script.sh"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(script_perms, 0o755, "script.sh should have 755 permissions");
+
+    let readonly_perms = fs::metadata(extract_dir.join("readonly.txt"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(
+        readonly_perms, 0o444,
+        "readonly.txt should have 444 permissions"
+    );
+}
+
 /// Test Zstd binary data round-trip through both implementations.
 #[test]
 fn test_zstd_binary_data_interop() {

@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Write;
 
 use ripzip::{compress_directory, extract_to_directory, CompressionMethod, NoProgress};
 
@@ -39,6 +40,56 @@ fn test_tampered_archive_detected() {
 
     // Should fail with either CRC mismatch or decompression error
     assert!(result.is_err(), "tampered archive should fail extraction");
+}
+
+/// Verify that when CRC mismatch is detected during deflate extraction,
+/// the corrupt output file is deleted from disk (not left behind).
+#[test]
+fn test_corrupt_file_cleaned_up_on_crc_mismatch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let archive = tmp.path().join("tampered.zip");
+
+    // Use the zip crate to create an archive with a single deflated file
+    // containing highly compressible data (ensures Deflate is used, not Stored).
+    {
+        let file = fs::File::create(&archive).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("data.txt", options).unwrap();
+        // Highly compressible data — will definitely be deflated
+        zip.write_all("AAAA".repeat(10_000).as_bytes()).unwrap();
+        zip.finish().unwrap();
+    }
+
+    // Tamper with the CRC32 in the central directory (NOT the compressed data,
+    // which would cause a DEFLATE decode error instead of a CRC mismatch).
+    // This way decompression succeeds but the post-decompression CRC check
+    // detects the mismatch and triggers cleanup.
+    let mut data = fs::read(&archive).unwrap();
+
+    // Find the central directory signature (0x02014b50) scanning from the end.
+    let cd_sig = [0x50, 0x4b, 0x01, 0x02];
+    let cd_pos = data
+        .windows(4)
+        .rposition(|w| w == cd_sig)
+        .expect("central directory not found");
+
+    // CRC-32 is at offset 16 from the central directory entry start
+    let crc_offset = cd_pos + 16;
+    data[crc_offset] ^= 0xFF;
+
+    fs::write(&archive, &data).unwrap();
+
+    let extract_dir = tmp.path().join("extracted");
+    let result = extract_to_directory(&archive, &extract_dir, &NoProgress);
+    assert!(result.is_err(), "tampered CRC should fail extraction");
+
+    // The corrupt output file should have been deleted
+    assert!(
+        !extract_dir.join("data.txt").exists(),
+        "corrupt output file should be cleaned up on CRC mismatch"
+    );
 }
 
 #[test]
