@@ -134,7 +134,7 @@ pub fn walk_directory(root: &Path) -> Result<Vec<FileEntry>> {
     {
         let dir_entry = result.map_err(|e| RipzipError::IoWithPath {
             path: e.path().unwrap_or(root).to_path_buf(),
-            source: std::io::Error::new(std::io::ErrorKind::Other, e.to_string()),
+            source: std::io::Error::other(e.to_string()),
         })?;
 
         let path = dir_entry.path();
@@ -142,7 +142,7 @@ pub fn walk_directory(root: &Path) -> Result<Vec<FileEntry>> {
             .strip_prefix(root)
             .map_err(|e| RipzipError::IoWithPath {
                 path: path.to_path_buf(),
-                source: std::io::Error::new(std::io::ErrorKind::Other, e.to_string()),
+                source: std::io::Error::other(e.to_string()),
             })?;
 
         // Skip the root directory itself
@@ -152,7 +152,7 @@ pub fn walk_directory(root: &Path) -> Result<Vec<FileEntry>> {
 
         let metadata = dir_entry.metadata().map_err(|e| RipzipError::IoWithPath {
             path: path.to_path_buf(),
-            source: std::io::Error::new(std::io::ErrorKind::Other, e.to_string()),
+            source: std::io::Error::other(e.to_string()),
         })?;
 
         let is_dir = metadata.is_dir();

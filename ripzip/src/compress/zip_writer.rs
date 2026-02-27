@@ -63,10 +63,10 @@ pub fn write_zip(entries: Vec<CompressedEntry>, output_path: &Path) -> Result<()
                 offset += data.len() as u64;
             }
             CompressedData::OnDisk(temp_path) => {
-                let mut file = std::fs::File::open(&*temp_path)
-                    .map_err(|e| RipzipError::io_with_path(&*temp_path, e))?;
+                let mut file = std::fs::File::open(temp_path)
+                    .map_err(|e| RipzipError::io_with_path(temp_path, e))?;
                 let copied = std::io::copy(&mut file, &mut writer)
-                    .map_err(|e| RipzipError::io_with_path(&*temp_path, e))?;
+                    .map_err(|e| RipzipError::io_with_path(temp_path, e))?;
                 offset += copied;
                 // temp_path drops here, auto-deleting the temp file
             }

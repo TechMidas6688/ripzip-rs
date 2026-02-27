@@ -118,8 +118,8 @@ fn main() -> Result<()> {
 
             if verbose {
                 println!(
-                    "{:<12} {:<12} {:<8} {}",
-                    "Compressed", "Original", "Method", "Name"
+                    "{:<12} {:<12} {:<8} Name",
+                    "Compressed", "Original", "Method"
                 );
                 println!("{}", "-".repeat(60));
                 for entry in &entries {
@@ -127,7 +127,7 @@ fn main() -> Result<()> {
                         0 => "Stored",
                         8 => "Deflate",
                         93 => "Zstd",
-                        m => &format!("#{m}").leak(),
+                        m => format!("#{m}").leak(),
                     };
                     println!(
                         "{:<12} {:<12} {:<8} {}",

@@ -54,7 +54,7 @@ fn test_single_byte_file() {
     let tmp = tempfile::tempdir().unwrap();
     let source = tmp.path().join("source");
     fs::create_dir_all(&source).unwrap();
-    fs::write(source.join("one.bin"), &[42u8]).unwrap();
+    fs::write(source.join("one.bin"), [42u8]).unwrap();
 
     let archive = tmp.path().join("test.zip");
     compress_directory(

@@ -11,18 +11,13 @@ pub use error::{Result, RipzipError};
 pub use progress::{NoProgress, ProgressReporter};
 
 /// Compression method to use when creating a ZIP archive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum CompressionMethod {
     /// DEFLATE (method 8) — widely compatible, good compression.
+    #[default]
     Deflate,
     /// Zstandard (method 93) — faster compression and decompression at similar ratios.
     Zstd,
-}
-
-impl Default for CompressionMethod {
-    fn default() -> Self {
-        Self::Deflate
-    }
 }
 
 /// Compress a directory into a ZIP archive.

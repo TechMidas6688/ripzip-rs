@@ -23,6 +23,7 @@ pub struct CentralDirEntry<'a> {
 }
 
 impl<'a> CentralDirEntry<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         file_name: &'a [u8],
         compression_method: u16,

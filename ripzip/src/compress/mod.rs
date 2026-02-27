@@ -274,7 +274,7 @@ mod threshold_tests {
     #[test]
     fn min_threshold_floor() {
         let sizes = vec![512; 100]; // 512 bytes each
-        let threshold = compute_threshold_inner(&sizes, 1 * MB, 256);
+        let threshold = compute_threshold_inner(&sizes, MB, 256);
         assert!(
             threshold >= MIN_IN_MEMORY_THRESHOLD,
             "threshold should not drop below MIN, threshold={threshold}"
@@ -285,7 +285,7 @@ mod threshold_tests {
     /// a huge budget and single thread.
     #[test]
     fn max_threshold_ceiling() {
-        let sizes = vec![1 * MB; 2];
+        let sizes = vec![MB; 2];
         let huge_budget = 10 * 1024 * MB; // 10GB
         let threshold = compute_threshold_inner(&sizes, huge_budget, 1);
         assert_eq!(threshold, MAX_IN_MEMORY_THRESHOLD);

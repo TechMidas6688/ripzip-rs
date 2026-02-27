@@ -145,7 +145,7 @@ fn create_mixed_project(dir: &Path) -> u64 {
 
     // 50 x 20 MB assets (repeating pattern, moderately compressible)
     let pattern: Vec<u8> = (0..256u16)
-        .flat_map(|b| std::iter::repeat_n(b as u8, 64))
+        .flat_map(|b| std::iter::repeat(b as u8).take(64))
         .collect();
     let asset: Vec<u8> = pattern.iter().cycle().take(20_000_000).copied().collect();
     for i in 0..50 {
@@ -391,7 +391,7 @@ fn main() {
         run_scenario("50k small files (source tree)", |dir| {
             create_source_tree(dir)
         }),
-        run_scenario("500 x 10MB log files (5GB)", |dir| create_log_corpus(dir)),
+        run_scenario("500 x 10MB log files (5GB)", create_log_corpus),
         run_scenario("100 x 50MB binary blobs (5GB)", |dir| {
             create_binary_corpus(dir)
         }),
