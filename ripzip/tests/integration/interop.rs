@@ -314,15 +314,15 @@ fn test_zstd_full_interop_round_trip() {
 /// Test that incompressible data falls back to Stored even when Zstd is selected.
 #[test]
 fn test_zstd_stored_fallback() {
-    use rand::Rng;
+    use rand::RngExt as _;
 
     let tmp = tempfile::tempdir().unwrap();
     let source = tmp.path().join("source");
     fs::create_dir_all(&source).unwrap();
 
     // Random data is incompressible
-    let mut rng = rand::thread_rng();
-    let data: Vec<u8> = (0..10_000).map(|_| rng.r#gen()).collect();
+    let mut rng = rand::rng();
+    let data: Vec<u8> = (0..10_000).map(|_| rng.random()).collect();
     fs::write(source.join("random.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");

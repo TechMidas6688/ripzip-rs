@@ -48,9 +48,9 @@ fn test_crc_for_stored_files() {
     fs::create_dir_all(&source).unwrap();
 
     // Use random data that won't compress (will be stored)
-    use rand::Rng;
-    let mut rng = rand::thread_rng();
-    let data: Vec<u8> = (0..1000).map(|_| rng.r#gen()).collect();
+    use rand::RngExt as _;
+    let mut rng = rand::rng();
+    let data: Vec<u8> = (0..1000).map(|_| rng.random()).collect();
     fs::write(source.join("random.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");

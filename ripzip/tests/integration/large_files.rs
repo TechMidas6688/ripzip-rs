@@ -97,14 +97,14 @@ fn test_all_zeros_file() {
 
 #[test]
 fn test_random_bytes() {
-    use rand::Rng;
+    use rand::RngExt as _;
 
     let tmp = tempfile::tempdir().unwrap();
     let source = tmp.path().join("source");
     fs::create_dir_all(&source).unwrap();
 
-    let mut rng = rand::thread_rng();
-    let data: Vec<u8> = (0..50_000).map(|_| rng.r#gen()).collect();
+    let mut rng = rand::rng();
+    let data: Vec<u8> = (0..50_000).map(|_| rng.random()).collect();
     fs::write(source.join("random.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
@@ -126,15 +126,15 @@ fn test_random_bytes() {
 
 #[test]
 fn test_incompressible_data_uses_stored() {
-    use rand::Rng;
+    use rand::RngExt as _;
 
     let tmp = tempfile::tempdir().unwrap();
     let source = tmp.path().join("source");
     fs::create_dir_all(&source).unwrap();
 
     // Random data is incompressible
-    let mut rng = rand::thread_rng();
-    let data: Vec<u8> = (0..10_000).map(|_| rng.r#gen()).collect();
+    let mut rng = rand::rng();
+    let data: Vec<u8> = (0..10_000).map(|_| rng.random()).collect();
     fs::write(source.join("random.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
@@ -157,18 +157,18 @@ fn test_incompressible_data_uses_stored() {
 
 #[test]
 fn test_mixed_file_sizes() {
-    use rand::Rng;
+    use rand::RngExt as _;
 
     let tmp = tempfile::tempdir().unwrap();
     let source = tmp.path().join("source");
     fs::create_dir_all(&source).unwrap();
 
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
 
     // Mix of different sizes
     let sizes = [0, 1, 10, 100, 1_000, 10_000, 100_000, 500_000];
     for (i, &size) in sizes.iter().enumerate() {
-        let data: Vec<u8> = (0..size).map(|_| rng.r#gen()).collect();
+        let data: Vec<u8> = (0..size).map(|_| rng.random()).collect();
         fs::write(source.join(format!("file_{i}_{size}.bin")), &data).unwrap();
     }
 

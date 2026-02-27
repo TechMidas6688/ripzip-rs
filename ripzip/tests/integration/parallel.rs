@@ -120,23 +120,23 @@ fn test_concurrent_extract_calls() {
 
 #[test]
 fn test_parallel_with_mixed_sizes() {
-    use rand::Rng;
+    use rand::RngExt as _;
 
     let tmp = tempfile::tempdir().unwrap();
     let source = tmp.path().join("source");
     fs::create_dir_all(&source).unwrap();
 
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     let mut expected = Vec::new();
     for i in 0..30 {
         let size = if i % 3 == 0 {
-            rng.r#gen_range(0..10)
+            rng.random_range(0..10)
         } else if i % 3 == 1 {
-            rng.r#gen_range(100..1000)
+            rng.random_range(100..1000)
         } else {
-            rng.r#gen_range(10_000..100_000)
+            rng.random_range(10_000..100_000)
         };
-        let data: Vec<u8> = (0..size).map(|_| rng.r#gen()).collect();
+        let data: Vec<u8> = (0..size).map(|_| rng.random()).collect();
         let name = format!("mixed_{i:03}.bin");
         fs::write(source.join(&name), &data).unwrap();
         expected.push((name, data));

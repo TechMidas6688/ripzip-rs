@@ -13,5 +13,5 @@ path = "src/main.rs"
 [dependencies]
 ripzip = { path = "../ripzip" }
 clap = { version = "4", features = ["derive"] }
-indicatif = "0.17"
+indicatif = "0.18"
 anyhow = "1"

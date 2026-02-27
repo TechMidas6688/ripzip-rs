@@ -87,16 +87,16 @@ fn test_repeated_byte_patterns() {
 
 #[test]
 fn test_random_binary_data() {
-    use rand::Rng;
+    use rand::RngExt as _;
 
     let tmp = tempfile::tempdir().unwrap();
     let source = tmp.path().join("source");
     fs::create_dir_all(&source).unwrap();
 
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     for i in 0..5 {
-        let size: usize = rng.r#gen_range(100..50_000);
-        let data: Vec<u8> = (0..size).map(|_| rng.r#gen()).collect();
+        let size: usize = rng.random_range(100..50_000);
+        let data: Vec<u8> = (0..size).map(|_| rng.random()).collect();
         fs::write(source.join(format!("random_{i}.bin")), &data).unwrap();
     }
 
