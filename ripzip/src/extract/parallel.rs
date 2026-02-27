@@ -1,4 +1,5 @@
-use std::io::{Read, Write};
+use std::fs::File;
+use std::io::{BufWriter, Read, Write};
 use std::path::Path;
 
 use flate2::read::DeflateDecoder;
@@ -119,21 +120,17 @@ fn extract_stored(
         });
     }
 
-    // Atomic write via temp file
-    let parent = output_path.parent().unwrap_or(Path::new("."));
-    let temp = tempfile::NamedTempFile::new_in(parent)
+    // Write directly to destination -- no tempfile needed for extraction.
+    // The archive is the source of truth; if extraction fails the user re-extracts.
+    let file = File::create(output_path)
         .map_err(|e| RipzipError::io_with_path(output_path, e))?;
-    {
-        let mut writer = std::io::BufWriter::new(&temp);
-        writer
-            .write_all(data)
-            .map_err(|e| RipzipError::io_with_path(output_path, e))?;
-        writer
-            .flush()
-            .map_err(|e| RipzipError::io_with_path(output_path, e))?;
-    }
-    temp.persist(output_path)
-        .map_err(|e| RipzipError::io_with_path(output_path, e.error))?;
+    let mut writer = BufWriter::new(file);
+    writer
+        .write_all(data)
+        .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+    writer
+        .flush()
+        .map_err(|e| RipzipError::io_with_path(output_path, e))?;
 
     progress.progress(entry.uncompressed_size);
     Ok(())
@@ -145,45 +142,42 @@ fn extract_deflated(
     entry: &ZipEntry,
     progress: &dyn ProgressReporter,
 ) -> Result<()> {
-    let parent = output_path.parent().unwrap_or(Path::new("."));
-    let temp = tempfile::NamedTempFile::new_in(parent)
+    let file = File::create(output_path)
         .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+    let mut writer = BufWriter::new(file);
 
     let mut crc_hasher = Crc32Hasher::new();
     let mut decoder = DeflateDecoder::new(compressed_data);
     let mut buf = vec![0u8; CHUNK_SIZE];
 
-    {
-        let mut writer = std::io::BufWriter::new(&temp);
-        loop {
-            let n = decoder
-                .read(&mut buf)
-                .map_err(|e| RipzipError::io_with_path(output_path, e))?;
-            if n == 0 {
-                break;
-            }
-            crc_hasher.update(&buf[..n]);
-            writer
-                .write_all(&buf[..n])
-                .map_err(|e| RipzipError::io_with_path(output_path, e))?;
-            progress.progress(n as u64);
-        }
-        writer
-            .flush()
+    loop {
+        let n = decoder
+            .read(&mut buf)
             .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+        if n == 0 {
+            break;
+        }
+        crc_hasher.update(&buf[..n]);
+        writer
+            .write_all(&buf[..n])
+            .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+        progress.progress(n as u64);
     }
+    writer
+        .flush()
+        .map_err(|e| RipzipError::io_with_path(output_path, e))?;
 
     let actual_crc = crc_hasher.finalize();
     if entry.uncompressed_size > 0 && actual_crc != entry.crc32 {
+        // CRC mismatch -- delete the corrupt file so we don't leave bad data
+        drop(writer);
+        std::fs::remove_file(output_path).ok();
         return Err(RipzipError::Crc32Mismatch {
             path: entry.file_name.clone(),
             expected: entry.crc32,
             actual: actual_crc,
         });
     }
-
-    temp.persist(output_path)
-        .map_err(|e| RipzipError::io_with_path(output_path, e.error))?;
 
     Ok(())
 }

@@ -7,7 +7,7 @@ The fastest zip/unzip library and CLI for Rust. Parallel compression and extract
 - **Parallel compression** -- files are compressed concurrently with rayon + flate2 (zlib-rs), then assembled into a valid ZIP archive
 - **Parallel extraction** -- files are decompressed concurrently from mmap'd archives with zero-copy reads
 - **CRC32 on every file** -- SIMD-accelerated (crc32fast), validated on every extraction
-- **Atomic writes** -- tempfile + rename; a crash mid-operation leaves no partial files
+- **Atomic archive writes** -- compression writes to a tempfile, fsyncs, then renames; a crash mid-write never produces a corrupt archive
 - **Path traversal prevention** -- rejects `../` attacks, absolute paths, and Windows drive letters before any extraction begins
 - **ZIP64 support** -- automatic for >65,535 entries, >4 GB files, or >4 GB offsets
 - **Incompressible data detection** -- falls back to Stored when DEFLATE would inflate the data
@@ -26,22 +26,22 @@ The fastest zip/unzip library and CLI for Rust. Parallel compression and extract
 | Scenario | Files | Data | ripzip | zip crate | Speedup |
 |----------|------:|-----:|-------:|----------:|--------:|
 | 1,000 small source files | 1,000 | 284 KB | 28 ms | 46 ms | **1.6x** |
-| 100 x 500 KB text files | 100 | 50 MB | 6 ms | 15 ms | **2.5x** |
-| 20 x 5 MB log files | 20 | 100 MB | 12 ms | 44 ms | **3.7x** |
-| 50 x 10 MB log files | 50 | 500 MB | 40 ms | 223 ms | **5.6x** |
-| Mixed (200 src + 10 MB assets) | 210 | 10 MB | 5 ms | 21 ms | **4.2x** |
+| 100 x 500 KB text files | 100 | 50 MB | 7 ms | 16 ms | **2.3x** |
+| 20 x 5 MB log files | 20 | 100 MB | 11 ms | 46 ms | **4.2x** |
+| 50 x 10 MB log files | 50 | 500 MB | 41 ms | 218 ms | **5.3x** |
+| Mixed (200 src + 10 MB assets) | 210 | 10 MB | 5 ms | 17 ms | **3.4x** |
 
 ### Extraction
 
 | Scenario | Files | Data | ripzip | zip crate | Speedup |
 |----------|------:|-----:|-------:|----------:|--------:|
-| 1,000 small source files | 1,000 | 284 KB | 291 ms | 258 ms | 0.9x |
-| 100 x 500 KB text files | 100 | 50 MB | 31 ms | 72 ms | **2.3x** |
-| 20 x 5 MB log files | 20 | 100 MB | 18 ms | 93 ms | **5.2x** |
-| 50 x 10 MB log files | 50 | 500 MB | 84 ms | 364 ms | **4.3x** |
-| Mixed (200 src + 10 MB assets) | 210 | 10 MB | 134 ms | 65 ms | 0.5x |
+| 1,000 small source files | 1,000 | 284 KB | 172 ms | 256 ms | **1.5x** |
+| 100 x 500 KB text files | 100 | 50 MB | 25 ms | 58 ms | **2.3x** |
+| 20 x 5 MB log files | 20 | 100 MB | 17 ms | 91 ms | **5.4x** |
+| 50 x 10 MB log files | 50 | 500 MB | 75 ms | 360 ms | **4.8x** |
+| Mixed (200 src + 10 MB assets) | 210 | 10 MB | 93 ms | 61 ms | 0.7x |
 
-**Takeaway:** ripzip compresses 1.6--5.6x faster across all workloads. For extraction, it's 2--5x faster on medium-to-large files where parallel decompression dominates. On workloads with thousands of tiny files, per-file atomic write overhead (tempfile + rename for crash safety) makes it roughly even with the zip crate's direct writes.
+**Takeaway:** ripzip is **1.5--5.4x faster** across most workloads for both compression and extraction. Speedup scales with file size as parallel decompression dominates. The one case where the zip crate wins (mixed project extraction) is I/O-bound on many tiny source files where thread coordination overhead exceeds the per-file work.
 
 Archive sizes are identical between the two -- same DEFLATE algorithm, same compression level.
 
@@ -141,8 +141,8 @@ Compressed   Original     Method   Name
 
 ## Safety Guarantees
 
-1. **CRC32 on every file** -- computed during compression, validated during extraction. Tampered or corrupt archives are rejected.
-2. **Atomic writes** -- every output file is written to a tempfile first, then renamed into place. A crash or power loss mid-operation never leaves partial files.
+1. **CRC32 on every file** -- computed during compression, validated during extraction. Tampered or corrupt archives are rejected. On CRC mismatch during extraction, the corrupt output file is deleted.
+2. **Atomic archive writes** -- the archive is assembled into a tempfile, fsynced, then renamed. A crash or power loss mid-compression never produces a corrupt `.zip` file. (Extraction writes directly to destination for performance -- the archive is the source of truth and can always be re-extracted.)
 3. **Path traversal prevention** -- all archive paths are validated before any extraction. Paths containing `..`, absolute paths, and Windows drive letters are rejected.
 4. **ZIP64** -- automatically used when entry counts exceed 65,535, file sizes exceed 4 GB, or offsets exceed 4 GB.
 5. **fsync before rename** -- data is flushed to disk before the atomic rename, ensuring durability.
@@ -174,7 +174,7 @@ Compressed   Original     Method   Name
   create directories (sequential)
        |
   rayon::par_iter (per file):
-       zero-copy slice from mmap ──> DEFLATE + CRC32 ──> tempfile + rename
+       zero-copy slice from mmap ──> DEFLATE + CRC32 verify ──> write to destination
 ```
 
 ## Project Structure
