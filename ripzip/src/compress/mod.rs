@@ -60,6 +60,7 @@ pub fn compress_directory(
     let total_bytes: u64 = entries.iter().map(|e| e.size).sum();
 
     let in_memory_threshold = compute_in_memory_threshold(&entries);
+    let temp_dir = output_path.parent().unwrap_or(Path::new("."));
 
     progress.start(total_files, total_bytes);
 
@@ -73,6 +74,7 @@ pub fn compress_directory(
                 method,
                 progress,
                 in_memory_threshold,
+                temp_dir,
             )
         })
         .collect();

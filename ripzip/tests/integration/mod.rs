@@ -10,5 +10,6 @@ mod path_traversal;
 mod progress;
 mod round_trip;
 mod single_file;
+mod temp_placement;
 mod unicode;
 mod zip64;

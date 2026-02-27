@@ -1,4 +1,5 @@
 use std::io::{Read, Write};
+use std::path::Path;
 
 use flate2::write::DeflateEncoder;
 use flate2::Compression;
@@ -47,6 +48,7 @@ pub fn compress_entry(
     method: CompressionMethod,
     progress: &dyn ProgressReporter,
     in_memory_threshold: u64,
+    temp_dir: &Path,
 ) -> Result<CompressedEntry> {
     let (time, date) = crate::zip_format::datetime_to_msdos(entry.modified);
 
@@ -83,7 +85,15 @@ pub fn compress_entry(
     if entry.size < in_memory_threshold {
         compress_small_file(entry, compression_level, method, progress, time, date)
     } else {
-        compress_large_file(entry, compression_level, method, progress, time, date)
+        compress_large_file(
+            entry,
+            compression_level,
+            method,
+            progress,
+            time,
+            date,
+            temp_dir,
+        )
     }
 }
 
@@ -158,11 +168,12 @@ fn compress_large_file(
     progress: &dyn ProgressReporter,
     time: u16,
     date: u16,
+    temp_dir: &Path,
 ) -> Result<CompressedEntry> {
     let mut file = std::fs::File::open(&entry.disk_path)
         .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
 
-    let temp_file = tempfile::NamedTempFile::new()
+    let temp_file = tempfile::NamedTempFile::new_in(temp_dir)
         .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
 
     let mut crc_hasher = Crc32Hasher::new();
@@ -243,7 +254,15 @@ fn compress_large_file(
     // If compression didn't help, fall back to stored
     if compressed_size >= uncompressed_size {
         drop(temp_path);
-        return compress_large_file_stored(entry, progress, time, date, crc, uncompressed_size);
+        return compress_large_file_stored(
+            entry,
+            progress,
+            time,
+            date,
+            crc,
+            uncompressed_size,
+            temp_dir,
+        );
     }
 
     Ok(CompressedEntry {
@@ -266,9 +285,10 @@ fn compress_large_file_stored(
     date: u16,
     crc: u32,
     uncompressed_size: u64,
+    temp_dir: &Path,
 ) -> Result<CompressedEntry> {
     // Copy to a temp file so the ZIP writer can read from it
-    let temp_file = tempfile::NamedTempFile::new()
+    let temp_file = tempfile::NamedTempFile::new_in(temp_dir)
         .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
 
     std::fs::copy(&entry.disk_path, temp_file.path())

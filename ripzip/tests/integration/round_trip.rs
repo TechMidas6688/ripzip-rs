@@ -206,3 +206,69 @@ fn test_round_trip_preserves_content_exactly() {
         );
     }
 }
+
+#[test]
+fn test_compress_overwrites_existing_archive() {
+    let tmp = tempfile::tempdir().unwrap();
+    let archive = tmp.path().join("out.zip");
+
+    // First compression: a single file
+    let source1 = tmp.path().join("source1");
+    fs::create_dir_all(&source1).unwrap();
+    fs::write(source1.join("a.txt"), "first").unwrap();
+    compress_directory(
+        &source1,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
+    assert!(archive.exists());
+
+    // Second compression overwrites with different content
+    let source2 = tmp.path().join("source2");
+    fs::create_dir_all(&source2).unwrap();
+    fs::write(source2.join("b.txt"), "second").unwrap();
+    compress_directory(
+        &source2,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
+
+    // Extract and verify we get the second archive's content
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+    assert_dirs_equal(&source2, &extract_dir);
+}
+
+#[test]
+fn test_compress_overwrites_non_zip_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let archive = tmp.path().join("out.zip");
+
+    // Write arbitrary non-ZIP data to the output path
+    fs::write(&archive, "this is not a zip file at all!").unwrap();
+    assert!(archive.exists());
+
+    // Compress over it
+    let source = tmp.path().join("source");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("hello.txt"), "Hello!").unwrap();
+    compress_directory(
+        &source,
+        &archive,
+        6,
+        CompressionMethod::default(),
+        &NoProgress,
+    )
+    .unwrap();
+
+    // The result should be a valid archive
+    let extract_dir = tmp.path().join("extracted");
+    extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
+    assert_dirs_equal(&source, &extract_dir);
+}
