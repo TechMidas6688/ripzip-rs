@@ -12,7 +12,7 @@ The fastest zip/unzip library and CLI for Rust. Parallel compression and extract
 - **ZIP64 support** -- automatic for >65,535 entries, >4 GB files, or >4 GB offsets
 - **Incompressible data detection** -- falls back to Stored when DEFLATE would inflate the data
 - **Windows long path support** -- `\\?\` extended-length paths for paths exceeding MAX_PATH (260 chars)
-- **Memory bounded** -- files under 64 MB compress in memory; larger files stream through temp files
+- **Adaptive memory management** -- dynamically sizes the in-memory compression threshold based on available system RAM (up to 400 MB budget), so small files stay in memory while large files stream through temp files
 - **Deterministic output** -- archives are byte-identical across runs (entries sorted by path)
 
 ## Benchmarks
@@ -25,21 +25,21 @@ The fastest zip/unzip library and CLI for Rust. Parallel compression and extract
 
 | Scenario | Files | Data | ripzip | zip crate | Speedup |
 |----------|------:|-----:|-------:|----------:|--------:|
-| 10k small source files | 10,000 | 3 MB | 76 ms | 450 ms | **5.9x** |
-| 200 x 5 MB log files | 200 | 1 GB | 79 ms (12.7 GB/s) | 410 ms (2.4 GB/s) | **5.2x** |
-| 50 x 20 MB binary blobs | 50 | 1 GB | 83 ms (12.0 GB/s) | 438 ms (2.3 GB/s) | **5.3x** |
-| Mixed (5k src + 200 MB assets) | 5,020 | 202 MB | 137 ms (1.5 GB/s) | 336 ms (601 MB/s) | **2.5x** |
+| 10k small source files | 10,000 | 3 MB | 74 ms | 447 ms | **6.0x** |
+| 200 x 5 MB log files | 200 | 1 GB | 75 ms (13.3 GB/s) | 422 ms (2.4 GB/s) | **5.6x** |
+| 50 x 20 MB binary blobs | 50 | 1 GB | 68 ms (14.7 GB/s) | 435 ms (2.3 GB/s) | **6.4x** |
+| Mixed (5k src + 200 MB assets) | 5,020 | 202 MB | 115 ms (1.8 GB/s) | 332 ms (601 MB/s) | **2.9x** |
 
 ### Extraction
 
 | Scenario | Files | Data | ripzip | zip crate | Speedup |
 |----------|------:|-----:|-------:|----------:|--------:|
-| 10k small source files | 10,000 | 3 MB | 3.09 s | 3.76 s | **1.2x** |
-| 200 x 5 MB log files | 200 | 1 GB | 99 ms (10.1 GB/s) | 775 ms (1.3 GB/s) | **7.8x** |
-| 50 x 20 MB binary blobs | 50 | 1 GB | 152 ms (6.6 GB/s) | 748 ms (1.3 GB/s) | **4.9x** |
-| Mixed (5k src + 200 MB assets) | 5,020 | 202 MB | 1.17 s (173 MB/s) | 1.88 s (107 MB/s) | **1.6x** |
+| 10k small source files | 10,000 | 3 MB | 4.39 s | 5.24 s | **1.2x** |
+| 200 x 5 MB log files | 200 | 1 GB | 128 ms (7.8 GB/s) | 763 ms (1.3 GB/s) | **6.0x** |
+| 50 x 20 MB binary blobs | 50 | 1 GB | 153 ms (6.5 GB/s) | 746 ms (1.3 GB/s) | **4.9x** |
+| Mixed (5k src + 200 MB assets) | 5,020 | 202 MB | 1.49 s (135 MB/s) | 2.21 s (91 MB/s) | **1.5x** |
 
-**Takeaway:** ripzip compresses **2.5--5.9x faster** and extracts **1.2--7.8x faster** across all workloads. Speedup scales with individual file size -- the 1 GB log corpus sees the biggest wins because all 28 threads are saturated with real DEFLATE work. The 10k small files scenario is filesystem-metadata-bound, where parallelism still helps but the per-file overhead floor is higher.
+**Takeaway:** ripzip compresses **2.9--6.4x faster** and extracts **1.2--6.0x faster** across all workloads. Speedup scales with individual file size -- the 1 GB log corpus sees the biggest wins because all 28 threads are saturated with real DEFLATE work. The 10k small files scenario is filesystem-metadata-bound, where parallelism still helps but the per-file overhead floor is higher.
 
 Archive sizes are identical between the two -- same DEFLATE algorithm, same compression level.
 
@@ -154,7 +154,7 @@ Compressed   Original     Method   Name
   walkdir ──> Vec<FileEntry> ──> rayon::par_iter ──> Vec<CompressedEntry>
                                       |
                               per-file: read + CRC32 + DEFLATE
-                              (< 64MB in memory, >= 64MB via temp file)
+                              (adaptive threshold: in memory or via temp file)
                                       |
                                       v
                             sequential ZIP assembly
@@ -209,7 +209,7 @@ ripzip-rs/
 
 ## Testing
 
-98 tests: 25 unit tests + 73 integration tests.
+108 tests: 35 unit tests + 73 integration tests.
 
 ```
 cargo test

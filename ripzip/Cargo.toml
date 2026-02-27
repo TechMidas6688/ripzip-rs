@@ -10,6 +10,7 @@ flate2 = { version = "1", features = ["zlib-rs"] }
 rayon = "1"
 crc32fast = "1"
 walkdir = "2"
+sysinfo = "0.38"
 tempfile = "3"
 thiserror = "2"
 memmap2 = "0.9"

@@ -1,17 +1,14 @@
 use std::io::{Read, Write};
-use std::path::PathBuf;
 
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
+use tempfile::TempPath;
 
 use crate::error::{Result, RipzipError};
 use crate::fs_utils::FileEntry;
 use crate::progress::ProgressReporter;
 use crate::zip_format::crc::Crc32Hasher;
 use crate::zip_format::{COMPRESSION_DEFLATED, COMPRESSION_STORED};
-
-/// Threshold for in-memory vs on-disk compression.
-const LARGE_FILE_THRESHOLD: u64 = 64 * 1024 * 1024; // 64MB
 
 /// Chunk size for streaming compression.
 const CHUNK_SIZE: usize = 256 * 1024; // 256KB
@@ -33,16 +30,21 @@ pub enum CompressedData {
     /// Small file: compressed data held in memory.
     InMemory(Vec<u8>),
     /// Large file: compressed data stored in a temp file.
-    OnDisk(PathBuf),
+    /// The TempPath keeps the file alive until this entry is consumed.
+    OnDisk(TempPath),
     /// Directory: no data.
     Empty,
 }
 
 /// Compress a single file entry.
+///
+/// Files smaller than `in_memory_threshold` are compressed entirely in memory;
+/// larger files stream through temporary files on disk.
 pub fn compress_entry(
     entry: &FileEntry,
     compression_level: u32,
     progress: &dyn ProgressReporter,
+    in_memory_threshold: u64,
 ) -> Result<CompressedEntry> {
     let (time, date) = crate::zip_format::datetime_to_msdos(entry.modified);
 
@@ -76,7 +78,7 @@ pub fn compress_entry(
         });
     }
 
-    if entry.size < LARGE_FILE_THRESHOLD {
+    if entry.size < in_memory_threshold {
         compress_small_file(entry, compression_level, progress, time, date)
     } else {
         compress_large_file(entry, compression_level, progress, time, date)
@@ -147,50 +149,48 @@ fn compress_large_file(
 
     let temp_file = tempfile::NamedTempFile::new()
         .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
-    let temp_path = temp_file.path().to_path_buf();
 
     let mut crc_hasher = Crc32Hasher::new();
     let mut uncompressed_size: u64 = 0;
 
-    {
-        let mut encoder =
-            DeflateEncoder::new(std::io::BufWriter::new(temp_file), Compression::new(compression_level));
+    let mut encoder =
+        DeflateEncoder::new(std::io::BufWriter::new(temp_file), Compression::new(compression_level));
 
-        let mut buf = vec![0u8; CHUNK_SIZE];
-        loop {
-            let n = file
-                .read(&mut buf)
-                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
-            if n == 0 {
-                break;
-            }
-            crc_hasher.update(&buf[..n]);
-            encoder
-                .write_all(&buf[..n])
-                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
-            uncompressed_size += n as u64;
-            progress.progress(n as u64);
-        }
-
-        let temp_file = encoder
-            .finish()
+    let mut buf = vec![0u8; CHUNK_SIZE];
+    loop {
+        let n = file
+            .read(&mut buf)
             .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
-        temp_file
-            .into_inner()
-            .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e.into_error()))?;
+        if n == 0 {
+            break;
+        }
+        crc_hasher.update(&buf[..n]);
+        encoder
+            .write_all(&buf[..n])
+            .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+        uncompressed_size += n as u64;
+        progress.progress(n as u64);
     }
+
+    let buf_writer = encoder
+        .finish()
+        .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+    let temp_file = buf_writer
+        .into_inner()
+        .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e.into_error()))?;
+
+    // Convert to TempPath — keeps the file on disk until this is dropped
+    let temp_path = temp_file.into_temp_path();
 
     let crc = crc_hasher.finalize();
     let compressed_size = std::fs::metadata(&temp_path)
-        .map_err(|e| RipzipError::io_with_path(&temp_path, e))?
+        .map_err(|e| RipzipError::io_with_path(&*temp_path, e))?
         .len();
 
     // If compression didn't help, fall back to stored
-    // For large files, we'd need to re-read the original — for simplicity, we still
-    // use the compressed version unless it's significantly larger
     if compressed_size >= uncompressed_size {
-        // Re-read as stored — for truly large incompressible files
-        std::fs::remove_file(&temp_path).ok();
+        // Drop the compressed temp file, re-read as stored
+        drop(temp_path);
         return compress_large_file_stored(entry, progress, time, date, crc, uncompressed_size);
     }
 
@@ -215,15 +215,14 @@ fn compress_large_file_stored(
     crc: u32,
     uncompressed_size: u64,
 ) -> Result<CompressedEntry> {
-    // For stored, we just reference the original file path
-    // The ZIP writer will read directly from it
-    // We use a copy to a temp file for atomicity
+    // Copy to a temp file so the ZIP writer can read from it
     let temp_file = tempfile::NamedTempFile::new()
         .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
-    let temp_path = temp_file.path().to_path_buf();
 
-    std::fs::copy(&entry.disk_path, &temp_path)
+    std::fs::copy(&entry.disk_path, temp_file.path())
         .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+
+    let temp_path = temp_file.into_temp_path();
 
     Ok(CompressedEntry {
         archive_name: entry.archive_name.clone(),

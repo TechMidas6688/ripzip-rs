@@ -65,15 +65,13 @@ pub fn write_zip(
                     .map_err(|e| RipzipError::io_with_path(output_path, e))?;
                 offset += data.len() as u64;
             }
-            CompressedData::OnDisk(path) => {
-                let mut file = std::fs::File::open(path)
-                    .map_err(|e| RipzipError::io_with_path(path, e))?;
+            CompressedData::OnDisk(temp_path) => {
+                let mut file = std::fs::File::open(&*temp_path)
+                    .map_err(|e| RipzipError::io_with_path(&*temp_path, e))?;
                 let copied = std::io::copy(&mut file, &mut writer)
-                    .map_err(|e| RipzipError::io_with_path(path, e))?;
+                    .map_err(|e| RipzipError::io_with_path(&*temp_path, e))?;
                 offset += copied;
-
-                // Clean up temp file
-                std::fs::remove_file(path).ok();
+                // temp_path drops here, auto-deleting the temp file
             }
             CompressedData::Empty => {}
         }
