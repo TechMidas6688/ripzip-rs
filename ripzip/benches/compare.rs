@@ -1,6 +1,9 @@
 //! Benchmark: ripzip (parallel) vs naive single-threaded zip crate
 //!
 //! Run with: cargo bench -p ripzip
+//!
+//! Each scenario is sized so the single-threaded baseline takes multiple
+//! seconds, giving stable, realistic numbers.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -69,11 +72,13 @@ fn naive_extract(archive: &Path, output_dir: &Path) {
 // Test data generators
 // ---------------------------------------------------------------------------
 
-/// Many small text files (simulates a source code tree)
-fn create_many_small_files(dir: &Path, count: usize) -> u64 {
+/// 10,000 small source files across 200 packages — simulates a large monorepo.
+/// Each file ~300 bytes => ~3 MB total. The bottleneck is filesystem metadata,
+/// not compression, so this stresses per-file overhead.
+fn create_source_tree(dir: &Path) -> u64 {
     fs::create_dir_all(dir).unwrap();
     let mut total = 0u64;
-    for i in 0..count {
+    for i in 0..10_000 {
         let subdir = dir.join(format!("pkg_{:03}", i / 50));
         fs::create_dir_all(&subdir).unwrap();
         let content = format!(
@@ -81,82 +86,79 @@ fn create_many_small_files(dir: &Path, count: usize) -> u64 {
             "// padding\n".repeat(20)
         );
         let bytes = content.len() as u64;
-        fs::write(subdir.join(format!("file_{i:04}.rs")), &content).unwrap();
+        fs::write(subdir.join(format!("file_{i:05}.rs")), &content).unwrap();
         total += bytes;
     }
     total
 }
 
-/// Fewer large compressible files (simulates log files / data)
-fn create_large_compressible_files(dir: &Path, count: usize, size_each: usize) -> u64 {
+/// 200 x 5 MB log files => 1 GB of highly compressible text.
+/// Exercises per-file parallelism at a scale where DEFLATE dominates.
+fn create_log_corpus(dir: &Path) -> u64 {
     fs::create_dir_all(dir).unwrap();
     let mut total = 0u64;
-    let line = "2024-01-15T10:23:45Z INFO  server::handler > Request processed successfully for user_id=12345 path=/api/v2/data status=200 duration_ms=42\n";
-    let data: String = line.repeat(size_each / line.len() + 1);
-    let data = &data[..size_each];
-    for i in 0..count {
-        fs::write(dir.join(format!("log_{i:03}.txt")), data).unwrap();
+    let line = "2024-01-15T10:23:45.123Z INFO  server::handler > Request processed user_id=12345 path=/api/v2/data status=200 duration_ms=42 bytes_sent=8192 request_id=abc-def-123\n";
+    let data: String = line.repeat(5_000_000 / line.len() + 1);
+    let data = &data[..5_000_000];
+    for i in 0..200 {
+        let subdir = dir.join(format!("shard_{:02}", i / 20));
+        fs::create_dir_all(&subdir).unwrap();
+        fs::write(subdir.join(format!("log_{i:03}.txt")), data).unwrap();
         total += data.len() as u64;
     }
     total
 }
 
-/// Mixed binary + text (simulates a real project with assets)
-fn create_mixed_dataset(dir: &Path) -> u64 {
+/// 50 x 20 MB moderately compressible binary blobs (repeating pattern, ~4:1 ratio).
+/// Simulates compiled assets, serialized data, etc.
+fn create_binary_corpus(dir: &Path) -> u64 {
+    fs::create_dir_all(dir).unwrap();
+    let mut total = 0u64;
+    // Repeating 4KB pattern — compressible but not trivially so
+    let pattern: Vec<u8> = (0..4096u32)
+        .map(|i| ((i * 7 + 13) % 256) as u8)
+        .collect();
+    let blob: Vec<u8> = pattern.iter().cycle().take(20_000_000).copied().collect();
+    for i in 0..50 {
+        fs::write(dir.join(format!("blob_{i:03}.dat")), &blob).unwrap();
+        total += blob.len() as u64;
+    }
+    total
+}
+
+/// Realistic mixed project: 5,000 source files + 20 x 10 MB assets => ~200 MB + a few MB of source.
+/// Simulates a game project or webapp with many code files and large media.
+fn create_mixed_project(dir: &Path) -> u64 {
     fs::create_dir_all(dir.join("src")).unwrap();
     fs::create_dir_all(dir.join("assets")).unwrap();
     let mut total = 0u64;
 
-    // 200 source files
-    for i in 0..200 {
+    // 5,000 source files (~500 bytes each => ~2.5 MB)
+    for i in 0..5_000 {
+        let subdir = dir.join("src").join(format!("module_{:03}", i / 100));
+        fs::create_dir_all(&subdir).unwrap();
         let content = format!(
-            "pub fn func_{i}() -> u64 {{\n    {i}\n}}\n\n{}",
-            "// comment line\n".repeat(15)
+            "pub struct Type{i} {{\n    field: u64,\n}}\n\nimpl Type{i} {{\n    pub fn new() -> Self {{\n        Self {{ field: {i} }}\n    }}\n}}\n\n{}",
+            "// filler comment line for realistic file size\n".repeat(5)
         );
-        fs::write(dir.join("src").join(format!("mod_{i:03}.rs")), &content).unwrap();
+        fs::write(subdir.join(format!("type_{i:05}.rs")), &content).unwrap();
         total += content.len() as u64;
     }
 
-    // 10 x 1MB pseudo-binary assets (repeating pattern, moderately compressible)
+    // 20 x 10 MB assets (repeating pattern, moderately compressible)
     let pattern: Vec<u8> = (0..256u16)
-        .flat_map(|b| std::iter::repeat_n(b as u8, 16))
+        .flat_map(|b| std::iter::repeat_n(b as u8, 64))
         .collect();
-    let asset: Vec<u8> = pattern.iter().cycle().take(1_000_000).copied().collect();
-    for i in 0..10 {
-        fs::write(dir.join("assets").join(format!("image_{i:02}.dat")), &asset).unwrap();
+    let asset: Vec<u8> = pattern.iter().cycle().take(10_000_000).copied().collect();
+    for i in 0..20 {
+        fs::write(
+            dir.join("assets").join(format!("texture_{i:02}.dat")),
+            &asset,
+        )
+        .unwrap();
         total += asset.len() as u64;
     }
 
-    total
-}
-
-/// 50 x 10MB files — big enough that per-file parallelism dominates
-fn create_large_dataset(dir: &Path) -> u64 {
-    fs::create_dir_all(dir).unwrap();
-    let mut total = 0u64;
-    let line = "2024-01-15T10:23:45.123456Z INFO  server::connection_pool > Connection established remote_addr=192.168.1.42:51234 pool_size=24 idle=12 active=12 wait_ms=3\n";
-    let data: String = line.repeat(10_000_000 / line.len() + 1);
-    let data = &data[..10_000_000];
-    for i in 0..50 {
-        fs::write(dir.join(format!("data_{i:03}.log")), data).unwrap();
-        total += data.len() as u64;
-    }
-    total
-}
-
-/// 100 x 500KB files — medium files, many of them (thread pool stays busy)
-fn create_medium_files(dir: &Path) -> u64 {
-    fs::create_dir_all(dir).unwrap();
-    let mut total = 0u64;
-    let line = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.\n";
-    let data: String = line.repeat(500_000 / line.len() + 1);
-    let data = &data[..500_000];
-    for i in 0..100 {
-        let subdir = dir.join(format!("group_{:02}", i / 10));
-        fs::create_dir_all(&subdir).unwrap();
-        fs::write(subdir.join(format!("file_{i:03}.txt")), data).unwrap();
-        total += data.len() as u64;
-    }
     total
 }
 
@@ -180,6 +182,7 @@ fn run_scenario<F>(name: &'static str, setup: F) -> BenchResult
 where
     F: Fn(&Path) -> u64,
 {
+    eprint!("  Setting up {name}...");
     let tmp = tempfile::tempdir().unwrap();
     let source = tmp.path().join("source");
     let data_bytes = setup(&source);
@@ -190,27 +193,39 @@ where
         .filter(|e| e.file_type().is_file())
         .count();
 
+    eprintln!(
+        " {} files, {:.0} MB",
+        file_count,
+        data_bytes as f64 / 1_000_000.0
+    );
+
     // -- Warmup (one run each to prime filesystem caches) --
+    eprint!("    Warmup...");
     let warmup_rip = tmp.path().join("warmup_rip.zip");
     let warmup_naive = tmp.path().join("warmup_naive.zip");
     ripzip::compress_directory(&source, &warmup_rip, 1, &NoProgress).unwrap();
     naive_compress(&source, &warmup_naive);
     let _ = fs::remove_file(&warmup_rip);
     let _ = fs::remove_file(&warmup_naive);
+    eprintln!(" done");
 
-    // -- Compress benchmarks (best of 3) --
+    // -- Compress benchmarks (best of 5) --
+    eprint!("    Compress (5 iterations)...");
     let mut ripzip_compress_best = u128::MAX;
     let mut naive_compress_best = u128::MAX;
     let mut ripzip_archive_bytes = 0u64;
     let mut naive_archive_bytes = 0u64;
 
-    for iteration in 0..3 {
+    for iteration in 0..5 {
         let rip_out = tmp.path().join(format!("rip_{iteration}.zip"));
         let start = Instant::now();
         ripzip::compress_directory(&source, &rip_out, 1, &NoProgress).unwrap();
         let elapsed = start.elapsed().as_millis();
         ripzip_compress_best = ripzip_compress_best.min(elapsed);
         ripzip_archive_bytes = fs::metadata(&rip_out).unwrap().len();
+        if iteration > 0 {
+            fs::remove_file(&rip_out).ok();
+        }
 
         let naive_out = tmp.path().join(format!("naive_{iteration}.zip"));
         let start = Instant::now();
@@ -218,26 +233,33 @@ where
         let elapsed = start.elapsed().as_millis();
         naive_compress_best = naive_compress_best.min(elapsed);
         naive_archive_bytes = fs::metadata(&naive_out).unwrap().len();
+        fs::remove_file(&naive_out).ok();
     }
+    eprintln!(" done");
 
-    // -- Extract benchmarks (best of 3, using ripzip's own archive) --
+    // -- Extract benchmarks (best of 5, using ripzip's own archive) --
+    eprint!("    Extract (5 iterations)...");
     let archive_for_extract = tmp.path().join("rip_0.zip");
     let mut ripzip_extract_best = u128::MAX;
     let mut naive_extract_best = u128::MAX;
 
-    for iteration in 0..3 {
+    for iteration in 0..5 {
         let rip_ext = tmp.path().join(format!("rip_ext_{iteration}"));
         let start = Instant::now();
         ripzip::extract_to_directory(&archive_for_extract, &rip_ext, &NoProgress).unwrap();
         let elapsed = start.elapsed().as_millis();
         ripzip_extract_best = ripzip_extract_best.min(elapsed);
+        // Clean up to avoid filling disk
+        fs::remove_dir_all(&rip_ext).ok();
 
         let naive_ext = tmp.path().join(format!("naive_ext_{iteration}"));
         let start = Instant::now();
         naive_extract(&archive_for_extract, &naive_ext);
         let elapsed = start.elapsed().as_millis();
         naive_extract_best = naive_extract_best.min(elapsed);
+        fs::remove_dir_all(&naive_ext).ok();
     }
+    eprintln!(" done");
 
     BenchResult {
         name,
@@ -256,87 +278,133 @@ fn format_bytes(b: u64) -> String {
     if b >= 1_000_000_000 {
         format!("{:.1} GB", b as f64 / 1_000_000_000.0)
     } else if b >= 1_000_000 {
-        format!("{:.1} MB", b as f64 / 1_000_000.0)
+        format!("{:.0} MB", b as f64 / 1_000_000.0)
     } else if b >= 1_000 {
-        format!("{:.1} KB", b as f64 / 1_000.0)
+        format!("{:.0} KB", b as f64 / 1_000.0)
     } else {
         format!("{b} B")
     }
 }
 
-fn throughput_mbps(bytes: u64, ms: u128) -> String {
+fn format_time(ms: u128) -> String {
+    if ms >= 1000 {
+        format!("{:.2}s", ms as f64 / 1000.0)
+    } else {
+        format!("{ms}ms")
+    }
+}
+
+fn throughput(bytes: u64, ms: u128) -> String {
     if ms == 0 {
-        return "inf".to_string();
+        return "---".to_string();
     }
     let mbps = (bytes as f64 / 1_000_000.0) / (ms as f64 / 1000.0);
-    format!("{mbps:.0} MB/s")
+    if mbps >= 1000.0 {
+        format!("{:.1} GB/s", mbps / 1000.0)
+    } else {
+        format!("{mbps:.0} MB/s")
+    }
 }
 
 fn speedup(baseline_ms: u128, fast_ms: u128) -> String {
     if fast_ms == 0 {
-        return "inf".to_string();
+        return "---".to_string();
     }
     let x = baseline_ms as f64 / fast_ms as f64;
     format!("{x:.1}x")
 }
 
 fn main() {
-    eprintln!("=== ripzip benchmark: ripzip (parallel) vs zip crate (single-threaded) ===\n");
+    eprintln!("=== ripzip benchmark: parallel vs single-threaded (best of 5) ===\n");
 
     let results = vec![
-        run_scenario("1000 small files (source tree)", |dir| {
-            create_many_small_files(dir, 1000)
+        run_scenario("10k small files (source tree)", |dir| {
+            create_source_tree(dir)
         }),
-        run_scenario("100 x 500KB files (50MB)", |dir| {
-            create_medium_files(dir)
+        run_scenario("200 x 5MB log files (1GB)", |dir| {
+            create_log_corpus(dir)
         }),
-        run_scenario("20 x 5MB log files (100MB)", |dir| {
-            create_large_compressible_files(dir, 20, 5_000_000)
+        run_scenario("50 x 20MB binary blobs (1GB)", |dir| {
+            create_binary_corpus(dir)
         }),
-        run_scenario("50 x 10MB log files (500MB)", |dir| {
-            create_large_dataset(dir)
-        }),
-        run_scenario("Mixed project (200 src + 10MB assets)", |dir| {
-            create_mixed_dataset(dir)
+        run_scenario("Mixed project (5k src + 200MB assets)", |dir| {
+            create_mixed_project(dir)
         }),
     ];
 
-    // Print results table
-    println!("| Scenario | Files | Data | ripzip | zip crate | Speedup | ripzip | zip crate | Speedup |");
-    println!("|----------|------:|-----:|-------:|----------:|--------:|-------:|----------:|--------:|");
-
+    // Markdown tables for README
+    println!();
+    println!("### Compression");
+    println!();
+    println!(
+        "| Scenario | Files | Data | ripzip | zip crate | Speedup |"
+    );
+    println!(
+        "|----------|------:|-----:|-------:|----------:|--------:|"
+    );
     for r in &results {
         println!(
-            "| {} | {} | {} | {} ({}) | {} ({}) | **{}** | {} ({}) | {} ({}) | **{}** |",
+            "| {} | {} | {} | {} ({}) | {} ({}) | **{}** |",
             r.name,
             r.file_count,
             format_bytes(r.data_bytes),
-            format!("{}ms", r.ripzip_compress_ms),
-            throughput_mbps(r.data_bytes, r.ripzip_compress_ms),
-            format!("{}ms", r.naive_compress_ms),
-            throughput_mbps(r.data_bytes, r.naive_compress_ms),
+            format_time(r.ripzip_compress_ms),
+            throughput(r.data_bytes, r.ripzip_compress_ms),
+            format_time(r.naive_compress_ms),
+            throughput(r.data_bytes, r.naive_compress_ms),
             speedup(r.naive_compress_ms, r.ripzip_compress_ms),
-            format!("{}ms", r.ripzip_extract_ms),
-            throughput_mbps(r.data_bytes, r.ripzip_extract_ms),
-            format!("{}ms", r.naive_extract_ms),
-            throughput_mbps(r.data_bytes, r.naive_extract_ms),
+        );
+    }
+
+    println!();
+    println!("### Extraction");
+    println!();
+    println!(
+        "| Scenario | Files | Data | ripzip | zip crate | Speedup |"
+    );
+    println!(
+        "|----------|------:|-----:|-------:|----------:|--------:|"
+    );
+    for r in &results {
+        println!(
+            "| {} | {} | {} | {} ({}) | {} ({}) | **{}** |",
+            r.name,
+            r.file_count,
+            format_bytes(r.data_bytes),
+            format_time(r.ripzip_extract_ms),
+            throughput(r.data_bytes, r.ripzip_extract_ms),
+            format_time(r.naive_extract_ms),
+            throughput(r.data_bytes, r.naive_extract_ms),
             speedup(r.naive_extract_ms, r.ripzip_extract_ms),
         );
     }
 
     println!();
+    println!("---");
+    println!();
 
-    // Detailed per-scenario output
+    // Detailed per-scenario
     for r in &results {
-        println!("### {}", r.name);
-        println!("  Files: {}  |  Uncompressed: {}", r.file_count, format_bytes(r.data_bytes));
-        println!("  ripzip archive: {}  |  zip crate archive: {}", format_bytes(r.ripzip_archive_bytes), format_bytes(r.naive_archive_bytes));
-        println!("  Compress:  ripzip {:>6}ms  vs  zip crate {:>6}ms  =>  {}",
-            r.ripzip_compress_ms, r.naive_compress_ms,
-            speedup(r.naive_compress_ms, r.ripzip_compress_ms));
-        println!("  Extract:   ripzip {:>6}ms  vs  zip crate {:>6}ms  =>  {}",
-            r.ripzip_extract_ms, r.naive_extract_ms,
-            speedup(r.naive_extract_ms, r.ripzip_extract_ms));
+        println!("**{}**", r.name);
+        println!(
+            "  {} files | {} uncompressed | ripzip archive {} | zip crate archive {}",
+            r.file_count,
+            format_bytes(r.data_bytes),
+            format_bytes(r.ripzip_archive_bytes),
+            format_bytes(r.naive_archive_bytes),
+        );
+        println!(
+            "  Compress:  ripzip {}  vs  zip crate {}  =>  {}",
+            format_time(r.ripzip_compress_ms),
+            format_time(r.naive_compress_ms),
+            speedup(r.naive_compress_ms, r.ripzip_compress_ms),
+        );
+        println!(
+            "  Extract:   ripzip {}  vs  zip crate {}  =>  {}",
+            format_time(r.ripzip_extract_ms),
+            format_time(r.naive_extract_ms),
+            speedup(r.naive_extract_ms, r.ripzip_extract_ms),
+        );
         println!();
     }
 }

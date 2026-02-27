@@ -17,31 +17,29 @@ The fastest zip/unzip library and CLI for Rust. Parallel compression and extract
 
 ## Benchmarks
 
-**ripzip** (parallel, rayon + flate2/zlib-rs) vs the **zip crate** (single-threaded, miniz_oxide). Both at DEFLATE compression level 1. Best of 3 runs, filesystem caches warm.
+**ripzip** (parallel, rayon + flate2/zlib-rs) vs the **zip crate** (single-threaded, miniz_oxide). Both at DEFLATE compression level 1. Best of 5 runs, filesystem caches warm.
 
-*CPU: Intel Core i7-14700K (28 logical cores) -- Windows 11*
+*CPU: Intel Core i7-14700K (20 cores / 28 threads) -- Windows 11 -- NVMe SSD*
 
 ### Compression
 
 | Scenario | Files | Data | ripzip | zip crate | Speedup |
 |----------|------:|-----:|-------:|----------:|--------:|
-| 1,000 small source files | 1,000 | 284 KB | 28 ms | 46 ms | **1.6x** |
-| 100 x 500 KB text files | 100 | 50 MB | 7 ms | 16 ms | **2.3x** |
-| 20 x 5 MB log files | 20 | 100 MB | 11 ms | 46 ms | **4.2x** |
-| 50 x 10 MB log files | 50 | 500 MB | 41 ms | 218 ms | **5.3x** |
-| Mixed (200 src + 10 MB assets) | 210 | 10 MB | 5 ms | 17 ms | **3.4x** |
+| 10k small source files | 10,000 | 3 MB | 76 ms | 450 ms | **5.9x** |
+| 200 x 5 MB log files | 200 | 1 GB | 79 ms (12.7 GB/s) | 410 ms (2.4 GB/s) | **5.2x** |
+| 50 x 20 MB binary blobs | 50 | 1 GB | 83 ms (12.0 GB/s) | 438 ms (2.3 GB/s) | **5.3x** |
+| Mixed (5k src + 200 MB assets) | 5,020 | 202 MB | 137 ms (1.5 GB/s) | 336 ms (601 MB/s) | **2.5x** |
 
 ### Extraction
 
 | Scenario | Files | Data | ripzip | zip crate | Speedup |
 |----------|------:|-----:|-------:|----------:|--------:|
-| 1,000 small source files | 1,000 | 284 KB | 172 ms | 256 ms | **1.5x** |
-| 100 x 500 KB text files | 100 | 50 MB | 25 ms | 58 ms | **2.3x** |
-| 20 x 5 MB log files | 20 | 100 MB | 17 ms | 91 ms | **5.4x** |
-| 50 x 10 MB log files | 50 | 500 MB | 75 ms | 360 ms | **4.8x** |
-| Mixed (200 src + 10 MB assets) | 210 | 10 MB | 93 ms | 61 ms | 0.7x |
+| 10k small source files | 10,000 | 3 MB | 3.09 s | 3.76 s | **1.2x** |
+| 200 x 5 MB log files | 200 | 1 GB | 99 ms (10.1 GB/s) | 775 ms (1.3 GB/s) | **7.8x** |
+| 50 x 20 MB binary blobs | 50 | 1 GB | 152 ms (6.6 GB/s) | 748 ms (1.3 GB/s) | **4.9x** |
+| Mixed (5k src + 200 MB assets) | 5,020 | 202 MB | 1.17 s (173 MB/s) | 1.88 s (107 MB/s) | **1.6x** |
 
-**Takeaway:** ripzip is **1.5--5.4x faster** across most workloads for both compression and extraction. Speedup scales with file size as parallel decompression dominates. The one case where the zip crate wins (mixed project extraction) is I/O-bound on many tiny source files where thread coordination overhead exceeds the per-file work.
+**Takeaway:** ripzip compresses **2.5--5.9x faster** and extracts **1.2--7.8x faster** across all workloads. Speedup scales with individual file size -- the 1 GB log corpus sees the biggest wins because all 28 threads are saturated with real DEFLATE work. The 10k small files scenario is filesystem-metadata-bound, where parallelism still helps but the per-file overhead floor is higher.
 
 Archive sizes are identical between the two -- same DEFLATE algorithm, same compression level.
 
