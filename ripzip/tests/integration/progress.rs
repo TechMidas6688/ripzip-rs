@@ -2,7 +2,7 @@ use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use ripzip::{ProgressReporter, compress_directory, extract_to_directory};
+use ripzip::{CompressionMethod, ProgressReporter, compress_directory, extract_to_directory};
 
 struct MockReporter {
     started: Mutex<Option<(u64, u64)>>,
@@ -60,7 +60,7 @@ fn test_compress_progress_lifecycle() {
 
     let archive = tmp.path().join("test.zip");
     let reporter = MockReporter::new();
-    compress_directory(&source, &archive, 6, &reporter).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &reporter).unwrap();
 
     assert!(reporter.was_started());
     assert!(reporter.was_finished());
@@ -81,7 +81,7 @@ fn test_compress_progress_bytes_match_total() {
 
     let archive = tmp.path().join("test.zip");
     let reporter = MockReporter::new();
-    compress_directory(&source, &archive, 6, &reporter).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &reporter).unwrap();
 
     let (_, total_bytes) = reporter.start_info();
     assert_eq!(total_bytes, 5000);
@@ -96,7 +96,7 @@ fn test_extract_progress_lifecycle() {
     fs::write(source.join("data.txt"), "Test data for extraction").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &ripzip::NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &ripzip::NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     let reporter = MockReporter::new();
@@ -121,7 +121,7 @@ fn test_extract_progress_bytes_match_total() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &ripzip::NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &ripzip::NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     let reporter = MockReporter::new();
@@ -140,7 +140,7 @@ fn test_progress_empty_archive() {
 
     let archive = tmp.path().join("test.zip");
     let reporter = MockReporter::new();
-    compress_directory(&source, &archive, 6, &reporter).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &reporter).unwrap();
 
     assert!(reporter.was_started());
     assert!(reporter.was_finished());

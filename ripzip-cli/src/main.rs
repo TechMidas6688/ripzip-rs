@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 
 use progress_bar::IndicatifReporter;
-use ripzip::NoProgress;
+use ripzip::{CompressionMethod, NoProgress};
 
 #[derive(Parser)]
 #[command(name = "ripzip", about = "The fastest zip/unzip tool", version)]
@@ -30,6 +30,10 @@ enum Commands {
         /// Compression level (1 = fastest, 9 = best)
         #[arg(short, long, default_value = "1")]
         level: u32,
+
+        /// Compression method: "deflate" or "zstd"
+        #[arg(short, long, default_value = "deflate")]
+        method: String,
 
         /// Suppress progress output
         #[arg(short, long)]
@@ -71,14 +75,20 @@ fn main() -> Result<()> {
             dir,
             output,
             level,
+            method,
             quiet,
         } => {
+            let compression_method = match method.to_lowercase().as_str() {
+                "deflate" => CompressionMethod::Deflate,
+                "zstd" => CompressionMethod::Zstd,
+                other => anyhow::bail!("unknown compression method: {other} (expected \"deflate\" or \"zstd\")"),
+            };
             if quiet {
-                ripzip::compress_directory(&dir, &output, level, &NoProgress)
+                ripzip::compress_directory(&dir, &output, level, compression_method, &NoProgress)
                     .context("compression failed")?;
             } else {
                 let reporter = IndicatifReporter::new();
-                ripzip::compress_directory(&dir, &output, level, &reporter)
+                ripzip::compress_directory(&dir, &output, level, compression_method, &reporter)
                     .context("compression failed")?;
             }
             println!("Created {}", output.display());
@@ -114,6 +124,7 @@ fn main() -> Result<()> {
                     let method = match entry.compression_method {
                         0 => "Stored",
                         8 => "Deflate",
+                        93 => "Zstd",
                         m => &format!("#{m}").leak(),
                     };
                     println!(

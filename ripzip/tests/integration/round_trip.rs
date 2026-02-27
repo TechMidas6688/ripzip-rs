@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use ripzip::{NoProgress, compress_directory, extract_to_directory};
+use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
 
 fn assert_dirs_equal(a: &Path, b: &Path) {
     let mut a_files: Vec<_> = walkdir::WalkDir::new(a)
@@ -62,7 +62,7 @@ fn test_round_trip_simple() {
     fs::write(source.join("subdir/nested.txt"), "Nested file content").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     assert!(archive.exists());
     assert!(archive.metadata().unwrap().len() > 0);
@@ -84,7 +84,7 @@ fn test_round_trip_multiple_files() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 1, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 1, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -107,7 +107,7 @@ fn test_round_trip_nested_directories() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -127,7 +127,7 @@ fn test_round_trip_compression_levels() {
 
     for level in [1, 6, 9] {
         let archive = tmp.path().join(format!("test_level_{level}.zip"));
-        compress_directory(&source, &archive, level, &NoProgress).unwrap();
+        compress_directory(&source, &archive, level, CompressionMethod::default(), &NoProgress).unwrap();
 
         let extract_dir = tmp.path().join(format!("extracted_{level}"));
         extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -155,7 +155,7 @@ fn test_round_trip_preserves_content_exactly() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();

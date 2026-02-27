@@ -5,6 +5,7 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
+use crate::CompressionMethod;
 use crate::error::{Result, RipzipError};
 use crate::fs_utils::{self, FileEntry};
 use crate::progress::ProgressReporter;
@@ -35,6 +36,7 @@ pub fn compress_directory(
     source_dir: &Path,
     output_path: &Path,
     compression_level: u32,
+    method: CompressionMethod,
     progress: &dyn ProgressReporter,
 ) -> Result<()> {
     // Validate source
@@ -64,7 +66,7 @@ pub fn compress_directory(
     // Parallel compression
     let compressed: Result<Vec<_>> = entries
         .par_iter()
-        .map(|entry| compress_entry(entry, compression_level, progress, in_memory_threshold))
+        .map(|entry| compress_entry(entry, compression_level, method, progress, in_memory_threshold))
         .collect();
 
     let mut compressed = compressed?;

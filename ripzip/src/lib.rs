@@ -10,16 +10,32 @@ use std::path::Path;
 pub use error::{Result, RipzipError};
 pub use progress::{NoProgress, ProgressReporter};
 
+/// Compression method to use when creating a ZIP archive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompressionMethod {
+    /// DEFLATE (method 8) — widely compatible, good compression.
+    Deflate,
+    /// Zstandard (method 93) — faster compression and decompression at similar ratios.
+    Zstd,
+}
+
+impl Default for CompressionMethod {
+    fn default() -> Self {
+        Self::Deflate
+    }
+}
+
 /// Compress a directory into a ZIP archive.
 ///
-/// All files under `source_dir` are compressed in parallel using DEFLATE.
+/// All files under `source_dir` are compressed in parallel.
 /// The output archive is written atomically — if the process crashes mid-write,
 /// no partial file is left behind.
 ///
 /// # Arguments
 /// * `source_dir` — Directory to compress (must exist)
 /// * `output_path` — Path for the output .zip file
-/// * `compression_level` — DEFLATE level (1 = fastest, 9 = best compression)
+/// * `compression_level` — Compression level (1 = fastest, 9 = best compression)
+/// * `method` — Compression algorithm to use (Deflate or Zstd)
 /// * `progress` — Progress reporter for tracking progress
 ///
 /// # Errors
@@ -28,9 +44,10 @@ pub fn compress_directory(
     source_dir: &Path,
     output_path: &Path,
     compression_level: u32,
+    method: CompressionMethod,
     progress: &dyn ProgressReporter,
 ) -> Result<()> {
-    compress::compress_directory(source_dir, output_path, compression_level, progress)
+    compress::compress_directory(source_dir, output_path, compression_level, method, progress)
 }
 
 /// Extract a ZIP archive to a directory.

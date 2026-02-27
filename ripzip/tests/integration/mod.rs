@@ -11,3 +11,4 @@ mod progress;
 mod round_trip;
 mod single_file;
 mod unicode;
+mod zip64;

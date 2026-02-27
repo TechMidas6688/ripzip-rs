@@ -4,11 +4,12 @@ use flate2::Compression;
 use flate2::write::DeflateEncoder;
 use tempfile::TempPath;
 
+use crate::CompressionMethod;
 use crate::error::{Result, RipzipError};
 use crate::fs_utils::FileEntry;
 use crate::progress::ProgressReporter;
 use crate::zip_format::crc::Crc32Hasher;
-use crate::zip_format::{COMPRESSION_DEFLATED, COMPRESSION_STORED};
+use crate::zip_format::{COMPRESSION_DEFLATED, COMPRESSION_STORED, COMPRESSION_ZSTD};
 
 /// Chunk size for streaming compression.
 const CHUNK_SIZE: usize = 256 * 1024; // 256KB
@@ -43,6 +44,7 @@ pub enum CompressedData {
 pub fn compress_entry(
     entry: &FileEntry,
     compression_level: u32,
+    method: CompressionMethod,
     progress: &dyn ProgressReporter,
     in_memory_threshold: u64,
 ) -> Result<CompressedEntry> {
@@ -79,15 +81,16 @@ pub fn compress_entry(
     }
 
     if entry.size < in_memory_threshold {
-        compress_small_file(entry, compression_level, progress, time, date)
+        compress_small_file(entry, compression_level, method, progress, time, date)
     } else {
-        compress_large_file(entry, compression_level, progress, time, date)
+        compress_large_file(entry, compression_level, method, progress, time, date)
     }
 }
 
 fn compress_small_file(
     entry: &FileEntry,
     compression_level: u32,
+    method: CompressionMethod,
     progress: &dyn ProgressReporter,
     time: u16,
     date: u16,
@@ -98,14 +101,25 @@ fn compress_small_file(
     let crc = crate::zip_format::crc::crc32(&data);
     let uncompressed_size = data.len() as u64;
 
-    // Compress with DEFLATE
-    let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(compression_level));
-    encoder
-        .write_all(&data)
-        .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
-    let compressed = encoder
-        .finish()
-        .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+    // Compress with the selected method
+    let (compressed, zip_method) = match method {
+        CompressionMethod::Deflate => {
+            let mut encoder = DeflateEncoder::new(Vec::new(), Compression::new(compression_level));
+            encoder
+                .write_all(&data)
+                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+            let compressed = encoder
+                .finish()
+                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+            (compressed, COMPRESSION_DEFLATED)
+        }
+        CompressionMethod::Zstd => {
+            let level = compression_level.min(22) as i32;
+            let compressed = zstd::encode_all(&data[..], level)
+                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+            (compressed, COMPRESSION_ZSTD)
+        }
+    };
 
     progress.progress(uncompressed_size);
 
@@ -126,7 +140,7 @@ fn compress_small_file(
 
     Ok(CompressedEntry {
         archive_name: entry.archive_name.clone(),
-        compression_method: COMPRESSION_DEFLATED,
+        compression_method: zip_method,
         crc32: crc,
         compressed_size: compressed.len() as u64,
         uncompressed_size,
@@ -140,6 +154,7 @@ fn compress_small_file(
 fn compress_large_file(
     entry: &FileEntry,
     compression_level: u32,
+    method: CompressionMethod,
     progress: &dyn ProgressReporter,
     time: u16,
     date: u16,
@@ -153,34 +168,72 @@ fn compress_large_file(
     let mut crc_hasher = Crc32Hasher::new();
     let mut uncompressed_size: u64 = 0;
 
-    let mut encoder =
-        DeflateEncoder::new(std::io::BufWriter::new(temp_file), Compression::new(compression_level));
+    let zip_method: u16;
+    let temp_path: TempPath;
 
-    let mut buf = vec![0u8; CHUNK_SIZE];
-    loop {
-        let n = file
-            .read(&mut buf)
-            .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
-        if n == 0 {
-            break;
+    match method {
+        CompressionMethod::Deflate => {
+            zip_method = COMPRESSION_DEFLATED;
+            let mut encoder = DeflateEncoder::new(
+                std::io::BufWriter::new(temp_file),
+                Compression::new(compression_level),
+            );
+
+            let mut buf = vec![0u8; CHUNK_SIZE];
+            loop {
+                let n = file
+                    .read(&mut buf)
+                    .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+                if n == 0 {
+                    break;
+                }
+                crc_hasher.update(&buf[..n]);
+                encoder
+                    .write_all(&buf[..n])
+                    .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+                uncompressed_size += n as u64;
+                progress.progress(n as u64);
+            }
+
+            let buf_writer = encoder
+                .finish()
+                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+            let tf = buf_writer
+                .into_inner()
+                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e.into_error()))?;
+            temp_path = tf.into_temp_path();
         }
-        crc_hasher.update(&buf[..n]);
-        encoder
-            .write_all(&buf[..n])
-            .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
-        uncompressed_size += n as u64;
-        progress.progress(n as u64);
+        CompressionMethod::Zstd => {
+            zip_method = COMPRESSION_ZSTD;
+            let level = compression_level.min(22) as i32;
+            let mut encoder = zstd::Encoder::new(std::io::BufWriter::new(temp_file), level)
+                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+
+            let mut buf = vec![0u8; CHUNK_SIZE];
+            loop {
+                let n = file
+                    .read(&mut buf)
+                    .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+                if n == 0 {
+                    break;
+                }
+                crc_hasher.update(&buf[..n]);
+                encoder
+                    .write_all(&buf[..n])
+                    .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+                uncompressed_size += n as u64;
+                progress.progress(n as u64);
+            }
+
+            let buf_writer = encoder
+                .finish()
+                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
+            let tf = buf_writer
+                .into_inner()
+                .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e.into_error()))?;
+            temp_path = tf.into_temp_path();
+        }
     }
-
-    let buf_writer = encoder
-        .finish()
-        .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e))?;
-    let temp_file = buf_writer
-        .into_inner()
-        .map_err(|e| RipzipError::io_with_path(&entry.disk_path, e.into_error()))?;
-
-    // Convert to TempPath — keeps the file on disk until this is dropped
-    let temp_path = temp_file.into_temp_path();
 
     let crc = crc_hasher.finalize();
     let compressed_size = std::fs::metadata(&temp_path)
@@ -189,14 +242,13 @@ fn compress_large_file(
 
     // If compression didn't help, fall back to stored
     if compressed_size >= uncompressed_size {
-        // Drop the compressed temp file, re-read as stored
         drop(temp_path);
         return compress_large_file_stored(entry, progress, time, date, crc, uncompressed_size);
     }
 
     Ok(CompressedEntry {
         archive_name: entry.archive_name.clone(),
-        compression_method: COMPRESSION_DEFLATED,
+        compression_method: zip_method,
         crc32: crc,
         compressed_size,
         uncompressed_size,

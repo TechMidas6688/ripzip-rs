@@ -8,7 +8,7 @@ use crate::error::{Result, RipzipError};
 use crate::fs_utils::to_long_path;
 use crate::progress::ProgressReporter;
 use crate::zip_format::crc::Crc32Hasher;
-use crate::zip_format::{COMPRESSION_DEFLATED, COMPRESSION_STORED};
+use crate::zip_format::{COMPRESSION_DEFLATED, COMPRESSION_STORED, COMPRESSION_ZSTD};
 
 use super::zip_reader::ZipEntry;
 
@@ -55,6 +55,9 @@ pub fn extract_entry_mmap(
         COMPRESSION_DEFLATED => {
             extract_deflated(compressed_data, &output_path, entry, progress)?;
         }
+        COMPRESSION_ZSTD => {
+            extract_zstd(compressed_data, &output_path, entry, progress)?;
+        }
         method => {
             return Err(RipzipError::UnsupportedCompression(method));
         }
@@ -95,6 +98,9 @@ pub fn extract_entry_reader(
         }
         COMPRESSION_DEFLATED => {
             extract_deflated(&compressed_data, &output_path, entry, progress)?;
+        }
+        COMPRESSION_ZSTD => {
+            extract_zstd(&compressed_data, &output_path, entry, progress)?;
         }
         method => {
             return Err(RipzipError::UnsupportedCompression(method));
@@ -170,6 +176,52 @@ fn extract_deflated(
     let actual_crc = crc_hasher.finalize();
     if entry.uncompressed_size > 0 && actual_crc != entry.crc32 {
         // CRC mismatch -- delete the corrupt file so we don't leave bad data
+        drop(writer);
+        std::fs::remove_file(output_path).ok();
+        return Err(RipzipError::Crc32Mismatch {
+            path: entry.file_name.clone(),
+            expected: entry.crc32,
+            actual: actual_crc,
+        });
+    }
+
+    Ok(())
+}
+
+fn extract_zstd(
+    compressed_data: &[u8],
+    output_path: &Path,
+    entry: &ZipEntry,
+    progress: &dyn ProgressReporter,
+) -> Result<()> {
+    let file = File::create(output_path)
+        .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+    let mut writer = BufWriter::new(file);
+
+    let mut crc_hasher = Crc32Hasher::new();
+    let mut decoder = zstd::Decoder::new(compressed_data)
+        .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+    let mut buf = vec![0u8; CHUNK_SIZE];
+
+    loop {
+        let n = decoder
+            .read(&mut buf)
+            .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+        if n == 0 {
+            break;
+        }
+        crc_hasher.update(&buf[..n]);
+        writer
+            .write_all(&buf[..n])
+            .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+        progress.progress(n as u64);
+    }
+    writer
+        .flush()
+        .map_err(|e| RipzipError::io_with_path(output_path, e))?;
+
+    let actual_crc = crc_hasher.finalize();
+    if entry.uncompressed_size > 0 && actual_crc != entry.crc32 {
         drop(writer);
         std::fs::remove_file(output_path).ok();
         return Err(RipzipError::Crc32Mismatch {

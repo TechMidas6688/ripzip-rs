@@ -2,8 +2,9 @@ use byteorder::{LittleEndian, WriteBytesExt};
 use std::io::Write;
 
 use super::{
-    CENTRAL_DIR_HEADER_SIGNATURE, COMPRESSION_STORED, VERSION_MADE_BY, VERSION_NEEDED_DEFLATE,
-    VERSION_NEEDED_ZIP64, ZIP64_EXTRA_FIELD_TAG, zip64_overflow_u32,
+    CENTRAL_DIR_HEADER_SIGNATURE, COMPRESSION_ZSTD, VERSION_MADE_BY,
+    VERSION_NEEDED_DEFLATE, VERSION_NEEDED_ZIP64, VERSION_NEEDED_ZSTD, ZIP64_EXTRA_FIELD_TAG,
+    zip64_overflow_u32,
 };
 
 /// Represents a central directory entry in the ZIP archive.
@@ -38,9 +39,13 @@ impl<'a> CentralDirEntry<'a> {
             || uncompressed_size >= 0xFFFFFFFF
             || local_header_offset >= 0xFFFFFFFF;
         let version_needed = if needs_zip64 {
-            VERSION_NEEDED_ZIP64
-        } else if compression_method == COMPRESSION_STORED {
-            VERSION_NEEDED_DEFLATE
+            VERSION_NEEDED_ZIP64.max(if compression_method == COMPRESSION_ZSTD {
+                VERSION_NEEDED_ZSTD
+            } else {
+                VERSION_NEEDED_ZIP64
+            })
+        } else if compression_method == COMPRESSION_ZSTD {
+            VERSION_NEEDED_ZSTD
         } else {
             VERSION_NEEDED_DEFLATE
         };

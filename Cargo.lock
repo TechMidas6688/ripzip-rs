@@ -804,6 +804,7 @@ dependencies = [
  "thiserror",
  "walkdir",
  "zip",
+ "zstd",
 ]
 
 [[package]]

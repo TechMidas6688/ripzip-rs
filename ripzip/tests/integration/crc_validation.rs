@@ -1,6 +1,6 @@
 use std::fs;
 
-use ripzip::{NoProgress, compress_directory, extract_to_directory};
+use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
 
 #[test]
 fn test_tampered_archive_detected() {
@@ -10,7 +10,7 @@ fn test_tampered_archive_detected() {
     fs::write(source.join("data.txt"), "Important data that must not be corrupted").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     // Tamper with the compressed data (flip some bytes in the middle)
     let mut data = fs::read(&archive).unwrap();
@@ -47,7 +47,7 @@ fn test_crc_for_stored_files() {
     fs::write(source.join("random.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     // Verify it extracts correctly
     let extract_dir = tmp.path().join("extracted");
@@ -68,7 +68,7 @@ fn test_crc_for_deflated_files() {
     fs::write(source.join("compressible.txt"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     // Verify it extracts correctly
     let extract_dir = tmp.path().join("extracted");
@@ -88,7 +88,7 @@ fn test_empty_file_crc_valid() {
     fs::write(source.join("empty.txt"), "").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -108,7 +108,7 @@ fn test_multiple_files_all_crc_checked() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();

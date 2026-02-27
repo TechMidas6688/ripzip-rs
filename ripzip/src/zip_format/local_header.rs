@@ -2,8 +2,8 @@ use byteorder::{LittleEndian, WriteBytesExt};
 use std::io::Write;
 
 use super::{
-    COMPRESSION_STORED, LOCAL_FILE_HEADER_SIGNATURE, VERSION_NEEDED_DEFLATE, VERSION_NEEDED_ZIP64,
-    ZIP64_EXTRA_FIELD_TAG, zip64_overflow_u32,
+    COMPRESSION_ZSTD, LOCAL_FILE_HEADER_SIGNATURE, VERSION_NEEDED_DEFLATE,
+    VERSION_NEEDED_ZIP64, VERSION_NEEDED_ZSTD, ZIP64_EXTRA_FIELD_TAG, zip64_overflow_u32,
 };
 
 /// Represents a local file header in the ZIP archive.
@@ -31,9 +31,13 @@ impl<'a> LocalFileHeader<'a> {
     ) -> Self {
         let needs_zip64 = compressed_size >= 0xFFFFFFFF || uncompressed_size >= 0xFFFFFFFF;
         let version_needed = if needs_zip64 {
-            VERSION_NEEDED_ZIP64
-        } else if compression_method == COMPRESSION_STORED {
-            VERSION_NEEDED_DEFLATE // 2.0 is fine for stored
+            VERSION_NEEDED_ZIP64.max(if compression_method == COMPRESSION_ZSTD {
+                VERSION_NEEDED_ZSTD
+            } else {
+                VERSION_NEEDED_ZIP64
+            })
+        } else if compression_method == COMPRESSION_ZSTD {
+            VERSION_NEEDED_ZSTD
         } else {
             VERSION_NEEDED_DEFLATE
         };

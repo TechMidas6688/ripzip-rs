@@ -1,6 +1,6 @@
 use std::fs;
 
-use ripzip::{NoProgress, compress_directory, extract_to_directory};
+use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
 
 #[test]
 fn test_many_small_files() {
@@ -13,7 +13,7 @@ fn test_many_small_files() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 1, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 1, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -35,7 +35,7 @@ fn test_medium_file() {
     fs::write(source.join("medium.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -54,7 +54,7 @@ fn test_all_zeros_file() {
     fs::write(source.join("zeros.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     // All-zeros should compress very well
     let archive_size = fs::metadata(&archive).unwrap().len();
@@ -83,7 +83,7 @@ fn test_random_bytes() {
     fs::write(source.join("random.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -106,7 +106,7 @@ fn test_incompressible_data_uses_stored() {
     fs::write(source.join("random.bin"), &data).unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     // Verify it round-trips correctly regardless of stored/deflated
     let extract_dir = tmp.path().join("extracted");
@@ -134,7 +134,7 @@ fn test_mixed_file_sizes() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();

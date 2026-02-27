@@ -1,6 +1,6 @@
 use std::fs;
 
-use ripzip::{NoProgress, compress_directory, extract_to_directory};
+use ripzip::{CompressionMethod, NoProgress, compress_directory, extract_to_directory};
 
 #[test]
 fn test_unicode_filenames() {
@@ -21,7 +21,7 @@ fn test_unicode_filenames() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -41,7 +41,7 @@ fn test_unicode_directory_names() {
     fs::write(unicode_dir.join("文件.txt"), "中文内容").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -59,7 +59,7 @@ fn test_spaces_in_filenames() {
     fs::write(source.join("  leading.txt"), "leading spaces").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -85,7 +85,7 @@ fn test_long_filenames() {
     fs::write(source.join(&long_name), "long name content").unwrap();
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();
@@ -120,7 +120,7 @@ fn test_special_characters_in_names() {
     }
 
     let archive = tmp.path().join("test.zip");
-    compress_directory(&source, &archive, 6, &NoProgress).unwrap();
+    compress_directory(&source, &archive, 6, CompressionMethod::default(), &NoProgress).unwrap();
 
     let extract_dir = tmp.path().join("extracted");
     extract_to_directory(&archive, &extract_dir, &NoProgress).unwrap();

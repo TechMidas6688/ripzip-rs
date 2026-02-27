@@ -16,11 +16,13 @@ pub const ZIP64_EXTRA_FIELD_TAG: u16 = 0x0001;
 // Compression methods
 pub const COMPRESSION_STORED: u16 = 0;
 pub const COMPRESSION_DEFLATED: u16 = 8;
+pub const COMPRESSION_ZSTD: u16 = 93;
 
 // Version made by / needed to extract
 pub const VERSION_MADE_BY: u16 = 63; // 6.3 = ZIP64
 pub const VERSION_NEEDED_DEFLATE: u16 = 20; // 2.0
 pub const VERSION_NEEDED_ZIP64: u16 = 45; // 4.5
+pub const VERSION_NEEDED_ZSTD: u16 = 63; // 6.3
 
 // MS-DOS external attributes for directories
 pub const EXTERNAL_ATTR_DIR: u32 = 0x10;

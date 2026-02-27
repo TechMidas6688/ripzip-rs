@@ -7,6 +7,7 @@ license = "MIT"
 
 [dependencies]
 flate2 = { version = "1", features = ["zlib-rs"] }
+zstd = "0.13"
 rayon = "1"
 crc32fast = "1"
 walkdir = "2"
@@ -17,7 +18,7 @@ memmap2 = "0.9"
 byteorder = "1"
 
 [dev-dependencies]
-zip = "2"
+zip = { version = "2", features = ["zstd"] }
 rand = "0.8"
 walkdir = "2"
 
