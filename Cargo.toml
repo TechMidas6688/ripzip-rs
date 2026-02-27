@@ -1,3 +1,7 @@
 [workspace]
 members = ["ripzip", "ripzip-cli"]
 resolver = "2"
+
+[workspace.package]
+homepage = "https://github.com/velopack/ripzip-rs"
+repository = "https://github.com/velopack/ripzip-rs"

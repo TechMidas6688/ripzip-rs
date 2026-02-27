@@ -5,6 +5,9 @@ edition = "2021"
 rust-version = "1.75"
 description = "A multi-threaded zip/unzip library"
 license = "MIT"
+readme = "../README.md"
+homepage.workspace = true
+repository.workspace = true
 
 [dependencies]
 flate2 = { version = "1", features = ["zlib-rs"] }

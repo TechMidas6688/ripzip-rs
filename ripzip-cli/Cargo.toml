@@ -5,13 +5,16 @@ edition = "2021"
 rust-version = "1.75"
 description = "A multi-threaded zip/unzip CLI"
 license = "MIT"
+readme = "../README.md"
+homepage.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "ripzip"
 path = "src/main.rs"
 
 [dependencies]
-ripzip = { path = "../ripzip" }
+ripzip = { version = "0.1.0", path = "../ripzip" }
 clap = { version = "4", features = ["derive"] }
 indicatif = "0.18"
 anyhow = "1"

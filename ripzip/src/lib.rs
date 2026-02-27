@@ -1,3 +1,5 @@
+#![doc = include_str!("../../README.md")]
+
 pub mod compress;
 pub mod error;
 pub mod extract;
