@@ -14,7 +14,7 @@ use crate::progress::ProgressReporter;
 use self::zip_reader::{parse_archive, parse_archive_from_reader, parse_local_header_data_offset, parse_local_header_data_offset_from_reader};
 
 /// Threshold for mmap vs file-handle extraction.
-const MMAP_THRESHOLD: u64 = 2 * 1024 * 1024 * 1024; // 2GB
+pub(crate) const MMAP_THRESHOLD: u64 = 2 * 1024 * 1024 * 1024; // 2GB
 
 /// Extract a ZIP archive to a directory.
 ///

@@ -63,7 +63,7 @@ pub fn list_archive(archive_path: &Path) -> Result<Vec<extract::zip_reader::ZipE
         .map_err(|e| RipzipError::io_with_path(archive_path, e))?
         .len();
 
-    if file_size < 2 * 1024 * 1024 * 1024 {
+    if file_size < extract::MMAP_THRESHOLD {
         let mmap = unsafe {
             memmap2::Mmap::map(&file)
                 .map_err(|e| RipzipError::io_with_path(archive_path, e))?
